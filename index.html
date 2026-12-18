@@ -42,6 +42,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 @media print{body{background:#fff}.no-print{display:none!important}.card{border:0;padding:0}}
 </style></head><body><main>
 <h1>Dienstplan-Kilometer</h1>
+<p class="note" id="offline-status" role="status" hidden>App ist für den Offline-Start bereit.</p>
 
 <section class="card no-print">
 <h2>Start und Ende der Fahrten</h2>
@@ -83,8 +84,8 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <div id="weeks"></div>
 </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
@@ -466,6 +467,13 @@ $('calc').addEventListener('click',async()=>{
   $('calc').disabled=false;
 });
 renderHist();
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if ('serviceWorker' in navigator) {
+  const showOfflineStatus = () => {
+    $('offline-status').hidden = !navigator.serviceWorker.controller;
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', showOfflineStatus);
+  showOfflineStatus();
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
 </script>
 </main></body></html>
