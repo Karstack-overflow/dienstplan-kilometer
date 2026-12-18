@@ -1,0 +1,6 @@
+*.pdf
+*.zip
+.env
+.env.*
+cache/
+node_modules/
