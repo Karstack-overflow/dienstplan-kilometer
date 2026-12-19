@@ -1,0 +1,8 @@
+{
+  "name": "dienstplan-kilometer",
+  "private": true,
+  "description": "Liest Dienstpläne ein und berechnet die gefahrenen Kilometer",
+  "scripts": {
+    "test": "node --test"
+  }
+}
