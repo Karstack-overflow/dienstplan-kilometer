@@ -1,0 +1,186 @@
+// Gemeinsamer Zustand der App und alle Aktionen, die Daten speichern.
+import * as db from './db';
+import { parseBackup, makeBackup } from './backup';
+import { readLines } from './pdftext';
+import { hasStreet, parse } from './parser';
+import { calculate, mergeWithSaved } from './week';
+import { DEFAULT_SETTINGS, type History, type PlanDay, type Settings } from './types';
+import { mondayKey, plural } from './format';
+
+export type Tab = 'woche' | 'verlauf' | 'einstellungen';
+
+export const app = $state({
+  ready: false,
+  tab: 'woche' as Tab,
+  settings: { ...DEFAULT_SETTINGS } as Settings,
+  book: [] as string[],
+  weeks: {} as History,
+  lastBackup: null as string | null,
+  storageError: '',
+  /** Plan, der gerade bearbeitet wird. */
+  days: [] as PlanDay[],
+  /** Schlüssel der Woche, deren Bericht gerade angezeigt wird. */
+  reportKey: null as string | null,
+  msg: { text: 'Das PDF wird nur auf deinem Gerät gelesen.', err: false },
+  busy: false,
+});
+
+const plain = <T>(v: T): T => $state.snapshot(v) as T;
+
+export function say(text: string, err = false) {
+  app.msg = { text, err };
+}
+
+/** Führt eine Speicheraktion aus. Schlägt sie fehl, erscheint ein dauerhafter Hinweis. */
+async function persist(fn: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await fn();
+    return true;
+  } catch (e) {
+    app.storageError = 'Daten konnten nicht gespeichert werden: ' + ((e as Error).message || 'Speicher voll oder gesperrt') +
+      '. Bitte unter „Einstellungen“ eine Sicherung exportieren.';
+    return false;
+  }
+}
+
+export async function init() {
+  try {
+    const d = await db.loadAll();
+    app.settings = d.settings;
+    app.book = d.book;
+    app.weeks = d.weeks;
+    app.lastBackup = d.lastBackup;
+  } catch (e) {
+    app.storageError = 'Der Speicher dieses Browsers ist nicht verfügbar (' + (e as Error).message + '). Daten werden nicht gespeichert.';
+  }
+  navigator.storage?.persist?.().catch(() => {});
+  app.ready = true;
+}
+
+export const saveSettings = () => persist(() => db.kvSet('settings', plain(app.settings)));
+
+export function addToBook(...addrs: string[]) {
+  let changed = false;
+  for (const a of addrs.map((x) => x.trim())) {
+    if (a && !app.book.includes(a)) {
+      app.book.push(a);
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  app.book.sort((x, y) => x.localeCompare(y, 'de'));
+  persist(() => db.kvSet('book', plain(app.book)));
+}
+
+export function removeFromBook(a: string) {
+  app.book = app.book.filter((b) => b !== a);
+  persist(() => db.kvSet('book', plain(app.book)));
+}
+
+/** Liest einen Dienstplan. Mit expectKey muss das PDF zu dieser gespeicherten Woche gehören. */
+export async function loadPdf(file: File, expectKey: string | null = null) {
+  app.tab = 'woche';
+  app.reportKey = null;
+  say('Dienstplan wird gelesen …');
+  try {
+    const nd = parse(await readLines(file));
+    if (!nd.some((d) => d.stops.length)) return say('Keine Einsatzorte erkannt. Ist das ein Dienstplan im bekannten Format?', true);
+    nd.forEach((d) => (d.orig = d.stops.slice()));
+    const key = mondayKey(nd[0].iso);
+    if (expectKey && key !== expectKey)
+      return say(`Das PDF gehört zu einer anderen Woche (${nd[0].label.slice(3)}). Bitte das PDF für ${app.weeks[expectKey]?.label} wählen.`, true);
+    const changes = mergeWithSaved(nd, app.weeks[key]);
+    app.days = nd;
+    const n = nd.reduce((a, d) => a + d.stops.length, 0);
+    let t = `${plural(n, 'Einsatzort', 'Einsatzorte')} an ${plural(nd.filter((d) => d.stops.length).length, 'Tag', 'Tagen')} erkannt.`;
+    const noStreet = nd.reduce((a, d) => a + d.stops.filter((x) => !hasStreet(x)).length, 0);
+    if (noStreet) t += ` Bei ${plural(noStreet, 'Einsatzort', 'Einsatzorten')} fehlt die Straße – bitte prüfen (rot markiert).`;
+    const long = nd.filter((d) => d.gt8).length;
+    if (long && !changes) t += ` ${plural(long, 'Tag', 'Tage')} über 8 Stunden anhand der Dienstzeiten vorgemerkt.`;
+    if (changes)
+      t += ' Diese Woche war bereits gespeichert. ' +
+        (changes.length ? 'Änderungen im Dienstplan: ' + changes.join('; ') + '.' : 'Der Dienstplan ist unverändert.') +
+        ' Mit „Kilometer berechnen“ wird die gespeicherte Woche aktualisiert.';
+    say(t);
+  } catch (e) {
+    say('PDF konnte nicht gelesen werden: ' + (e as Error).message, true);
+  }
+}
+
+export function openWeek(key: string) {
+  const w = app.weeks[key];
+  if (!w?.plan) return;
+  app.days = w.plan.map((d) => ({ ...d, stops: d.stops.slice(), orig: (d.orig ?? []).slice() }));
+  app.reportKey = null;
+  app.tab = 'woche';
+  say(`Woche ${w.label} geöffnet. Änderungen vornehmen und „Kilometer berechnen“ tippen, um sie zu speichern.`);
+}
+
+export function showReport(key: string) {
+  app.reportKey = key;
+  app.tab = 'woche';
+}
+
+export async function calc() {
+  const { start, end } = app.settings;
+  if (!start.trim() || !end.trim()) {
+    app.tab = 'einstellungen';
+    return say('Bitte zuerst Start- und Endadresse eintragen.', true);
+  }
+  app.busy = true;
+  try {
+    const { key, week } = await calculate(plain(app.days), start.trim(), end.trim(), db.routeCache, (t) => say(t));
+    addToBook(start, end, ...week.plan!.flatMap((d) => d.stops));
+    app.weeks[key] = week;
+    app.reportKey = key;
+    const ok = await persist(() => db.saveWeek(key, plain(week)));
+    if (ok) say(`Fertig: ${week.total.toLocaleString('de-DE', { maximumFractionDigits: 1 })} km. Die Woche ist im Verlauf gespeichert.`);
+    else say('Berechnet, aber die Woche konnte nicht gespeichert werden – bitte Sicherung exportieren.', true);
+  } catch (e) {
+    say((e as Error).message, true);
+  } finally {
+    app.busy = false;
+  }
+}
+
+export async function removeWeek(key: string) {
+  delete app.weeks[key];
+  if (app.reportKey === key) app.reportKey = null;
+  await persist(() => db.deleteWeek(key));
+}
+
+export async function exportBackup(): Promise<{ blob: Blob; name: string; done: () => Promise<void> }> {
+  const [geo, leg] = await Promise.all([db.loadGeo(), db.loadLegs()]);
+  const b = makeBackup({ settings: plain(app.settings), book: plain(app.book), hist: plain(app.weeks), geo, leg });
+  return {
+    blob: new Blob([JSON.stringify(b)], { type: 'application/json' }),
+    name: `Dienstplan-Kilometer-Sicherung-${b.exported.slice(0, 10)}.json`,
+    done: async () => {
+      app.lastBackup = b.exported;
+      await persist(() => db.kvSet('lastBackup', b.exported));
+    },
+  };
+}
+
+/** Liest eine Sicherung. confirm entscheidet, ob übernommen wird. Gibt die Zahl der Wochen zurück. */
+export async function importBackup(text: string, confirm: (weeks: number, replaced: number) => boolean): Promise<number | null> {
+  const b = parseBackup(text);
+  const keys = Object.keys(b.hist);
+  const replaced = keys.filter((k) => app.weeks[k]).length;
+  if (!confirm(keys.length, replaced)) return null;
+  Object.assign(app.weeks, b.hist);
+  addToBook(...b.book);
+  if (!app.settings.start && !app.settings.end) {
+    app.settings.start = b.settings.start;
+    app.settings.end = b.settings.end;
+  }
+  const [geo, legs] = await Promise.all([db.loadGeo(), db.loadLegs()]);
+  const ok = await persist(async () => {
+    await db.saveWeeks(b.hist);
+    await db.mergeGeo(Object.fromEntries(Object.entries(b.geo).filter(([k]) => !geo[k])));
+    await db.mergeLegs(Object.fromEntries(Object.entries(b.leg).filter(([k]) => !legs[k])));
+    await db.kvSet('settings', plain(app.settings));
+  });
+  if (!ok) throw new Error('Die Daten konnten nicht vollständig gespeichert werden.');
+  return keys.length;
+}
