@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { app, calc } from '../lib/state.svelte';
+  import { app, calc, setPlanRoute } from '../lib/state.svelte';
+  import { shortAddr } from '../lib/format';
   import { hasStreet } from '../lib/parser';
   import { fmtMinutes } from '../lib/format';
   import { tick } from 'svelte';
@@ -10,13 +11,17 @@
     const inputs = document.querySelectorAll<HTMLInputElement>(`[data-day="${di}"] input[type=text]`);
     inputs[inputs.length - 1]?.focus();
   }
+  const planEnd = $derived(app.planRoundTrip ? app.planStart : app.planEnd);
   const custom = $derived(
     (!!app.planStart.trim() && app.planStart.trim() !== app.settings.start.trim()) ||
-      (!!app.planEnd.trim() && app.planEnd.trim() !== app.settings.end.trim()),
+      (!!planEnd.trim() && planEnd.trim() !== app.settings.end.trim()),
   );
+  const noDefault = $derived(!app.settings.start.trim());
+  let editing = $state(false);
+  const open = $derived(editing || custom || noDefault || !app.planStart.trim());
   function useDefault() {
-    app.planStart = app.settings.start;
-    app.planEnd = app.settings.end;
+    setPlanRoute();
+    editing = false;
   }
   const missing = $derived(app.days.reduce((n, d) => n + d.stops.filter((s) => s.trim() && !hasStreet(s)).length, 0));
 </script>
@@ -31,19 +36,33 @@
   </datalist>
 
   <div class={['route', { custom }]}>
-    <div>
-      <label for="plan-start">Start dieser Woche</label>
-      <input id="plan-start" type="text" list="book" placeholder={app.settings.start || 'Straße Nr., PLZ Ort'} bind:value={app.planStart} />
-    </div>
-    <div>
-      <label for="plan-end">Ende dieser Woche</label>
-      <input id="plan-end" type="text" list="book" placeholder={app.settings.end || 'Straße Nr., PLZ Ort'} bind:value={app.planEnd} />
-    </div>
-    {#if custom}
-      <p class="note">Weicht von den Einstellungen ab und gilt nur für diese Woche.
-        {#if app.settings.start || app.settings.end}<button class="ghost" onclick={useDefault}>Standard übernehmen</button>{/if}</p>
-    {:else if !app.settings.start && !app.settings.end}
-      <p class="note">Wird nach der Berechnung auch als Standard in den Einstellungen gespeichert.</p>
+    {#if !open}
+      <p class="summary">
+        <span><b>Start und Ende:</b> {shortAddr(app.planStart)}{app.planRoundTrip ? ' (hin und zurück)' : ' → ' + shortAddr(app.planEnd)}</span>
+        <button class="ghost" onclick={() => (editing = true)}>ändern</button>
+      </p>
+    {:else}
+      <div class="fields">
+        <div>
+          <label for="plan-start">Start dieser Woche</label>
+          <input id="plan-start" type="text" list="book" placeholder={app.settings.start || 'Straße Nr., PLZ Ort'} bind:value={app.planStart} />
+        </div>
+        {#if !app.planRoundTrip}
+          <div>
+            <label for="plan-end">Ende dieser Woche</label>
+            <input id="plan-end" type="text" list="book" placeholder={app.settings.end || 'Straße Nr., PLZ Ort'} bind:value={app.planEnd} />
+          </div>
+        {/if}
+      </div>
+      <label class="chk rt"><input id="plan-roundtrip" type="checkbox" bind:checked={app.planRoundTrip} /> Fahrten enden wieder am Start</label>
+      {#if custom}
+        <p class="note">Weicht von den Einstellungen ab und gilt nur für diese Woche.
+          {#if !noDefault}<button class="ghost" onclick={useDefault}>Standard übernehmen</button>{/if}</p>
+      {:else if noDefault}
+        <p class="note">Wird nach der Berechnung auch als Standard in den Einstellungen gespeichert.</p>
+      {:else}
+        <p class="note"><button class="ghost" onclick={() => (editing = false)}>Fertig</button></p>
+      {/if}
     {/if}
   </div>
 
@@ -76,10 +95,14 @@
 </section>
 
 <style>
-  .route { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin: 4px 0 14px; padding: 4px 12px 10px; border-radius: 10px; background: var(--bg); }
+  .route { margin: 4px 0 14px; padding: 6px 12px 10px; border-radius: 10px; background: var(--bg); }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .fields > div:only-child { grid-column: 1 / -1; }
   .route label { margin-top: 6px; }
-  .route .note { grid-column: 1 / -1; margin: 8px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-  @media (max-width: 560px) { .route { grid-template-columns: 1fr; } }
+  .route .note { margin: 8px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+  .summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; flex-wrap: wrap; }
+  .rt { margin-top: 10px; }
+  @media (max-width: 560px) { .fields { grid-template-columns: 1fr; } }
   .route.custom { background: #fff8e8; outline: 1px solid #f0d9a8; }
   .day { border-top: 1px solid var(--line); padding: 12px 0 6px; }
   .dh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }

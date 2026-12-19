@@ -1,5 +1,5 @@
 // Sicherung als JSON. Liest auch Sicherungen der alten Version (version 1).
-import type { History, Leg, Settings, Week } from './types';
+import { normalizeSettings, type History, type Leg, type Settings, type Week } from './types';
 import { ratesFromSettings } from './rates';
 
 export const BACKUP_APP = 'dienstplan-kilometer';
@@ -47,11 +47,7 @@ export function parseBackup(text: string): Backup {
   for (const [k, w] of Object.entries(data.hist)) if (ISO.test(k) && isValidWeek(w)) hist[k] = w;
 
   const s = isObj(data.settings) ? data.settings : data; // Version 1 hatte start/end auf oberster Ebene.
-  const settings: Settings = {
-    start: typeof s.start === 'string' ? s.start : '',
-    end: typeof s.end === 'string' ? s.end : '',
-    rates: ratesFromSettings(s),
-  };
+  const settings: Settings = normalizeSettings(s, ratesFromSettings(s));
 
   // Wochen ohne eigene Adressen nutzten die Adressen aus den Einstellungen dieser Sicherung.
   for (const w of Object.values(hist)) {
