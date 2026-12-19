@@ -1,0 +1,102 @@
+// Speicherung in IndexedDB. Beim ersten Start werden die Daten der alten Version aus localStorage übernommen.
+import { openDB, type IDBPDatabase } from 'idb';
+import { DEFAULT_SETTINGS, type History, type Leg, type Settings, type Week } from './types';
+import type { RouteCache } from './routing';
+
+const DB_NAME = 'dienstplan-kilometer';
+
+type Stores = 'kv' | 'weeks' | 'geo' | 'legs';
+let dbp: Promise<IDBPDatabase> | null = null;
+
+function db() {
+  dbp ??= openDB(DB_NAME, 1, {
+    upgrade(d) {
+      for (const s of ['kv', 'weeks', 'geo', 'legs']) d.createObjectStore(s);
+    },
+  });
+  return dbp;
+}
+
+/** Nur für Tests: Verbindung schließen und vergessen. */
+export async function _reset() {
+  if (dbp) (await dbp).close();
+  dbp = null;
+}
+
+async function getAll<T>(store: Stores): Promise<Record<string, T>> {
+  const d = await db();
+  const tx = d.transaction(store);
+  const [keys, values] = await Promise.all([tx.store.getAllKeys(), tx.store.getAll()]);
+  return Object.fromEntries(keys.map((k, i) => [String(k), values[i] as T]));
+}
+
+async function putMany(store: Stores, entries: [string, unknown][]) {
+  const d = await db();
+  const tx = d.transaction(store, 'readwrite');
+  await Promise.all([...entries.map(([k, v]) => tx.store.put(v, k)), tx.done]);
+}
+
+export const kvGet = async <T>(key: string): Promise<T | undefined> => (await db()).get('kv', key);
+export const kvSet = async (key: string, v: unknown) => void (await db()).put('kv', v, key);
+
+export const loadWeeks = () => getAll<Week>('weeks');
+export const saveWeek = async (key: string, w: Week) => void (await db()).put('weeks', w, key);
+export const saveWeeks = (h: History) => putMany('weeks', Object.entries(h));
+export const deleteWeek = async (key: string) => (await db()).delete('weeks', key);
+
+export const loadGeo = () => getAll<[number, number]>('geo');
+export const loadLegs = () => getAll<Leg>('legs');
+export const mergeGeo = (g: Record<string, [number, number]>) => putMany('geo', Object.entries(g));
+export const mergeLegs = (l: Record<string, Leg>) => putMany('legs', Object.entries(l));
+
+export const routeCache: RouteCache = {
+  getGeo: async (a) => (await db()).get('geo', a),
+  setGeo: async (a, v) => void (await db()).put('geo', v, a),
+  getLeg: async (k) => (await db()).get('legs', k),
+  setLeg: async (k, v) => void (await db()).put('legs', v, k),
+};
+
+export interface Loaded {
+  settings: Settings;
+  book: string[];
+  weeks: History;
+  lastBackup: string | null;
+}
+
+export async function loadAll(): Promise<Loaded> {
+  await migrateFromLocalStorage();
+  const [settings, book, weeks, lastBackup] = await Promise.all([
+    kvGet<Settings>('settings'),
+    kvGet<string[]>('book'),
+    loadWeeks(),
+    kvGet<string>('lastBackup'),
+  ]);
+  return { settings: { ...DEFAULT_SETTINGS, ...settings }, book: book ?? [], weeks, lastBackup: lastBackup ?? null };
+}
+
+/** Übernimmt einmalig die Daten der alten Version. localStorage bleibt als Rückfall unverändert. */
+export async function migrateFromLocalStorage(ls: Storage | undefined = globalThis.localStorage) {
+  if (await kvGet('migrated')) return;
+  const read = <T>(k: string): T | undefined => {
+    try {
+      const v = ls?.getItem(k);
+      return v ? (JSON.parse(v) as T) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const hist = read<History>('hist');
+  const geo = read<Record<string, [number, number]>>('geo');
+  const legs = read<Record<string, number>>('leg');
+  const book = read<string[]>('book');
+  const settings: Settings = { ...DEFAULT_SETTINGS, start: read<string>('start') ?? '', end: read<string>('end') ?? '' };
+
+  if (hist) await saveWeeks(hist);
+  if (geo) await mergeGeo(geo);
+  if (legs) await mergeLegs(Object.fromEntries(Object.entries(legs).map(([k, km]) => [k, { km }])));
+  if (book) await kvSet('book', book);
+  if (!(await kvGet('settings'))) await kvSet('settings', settings);
+  const lastBackup = read<string>('lastBackup');
+  if (lastBackup) await kvSet('lastBackup', lastBackup);
+  await kvSet('migrated', new Date().toISOString());
+}

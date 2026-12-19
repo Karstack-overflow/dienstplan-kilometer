@@ -1,35 +1,55 @@
 # Dienstplan-Kilometer
 
-Der Rechner liest einen Dienstplan als PDF im Browser ein. Prüfe die Einsatzorte, trage Start und Ziel ein und markiere die Tage mit mehr als acht Stunden. „Kilometer berechnen“ erstellt den Wochenreport und speichert die Woche im Verlauf. Wenn du eine Woche erneut berechnest, ersetzt sie den bisherigen Eintrag.
+Liest einen Dienstplan als PDF ein, berechnet die gefahrenen Kilometer pro Tag und erstellt Berichte für Kilometergeld und Verpflegungspauschale. Die App läuft im Browser, auch offline und als App-Symbol auf dem iPhone.
 
-Einsatzorte, bei denen keine Straße erkannt wurde, sind rot markiert. Ohne Straße rechnet die Route nur bis zur Ortsmitte, daher solltest du sie vor der Berechnung ergänzen.
+## Funktionen
 
-Der Wochenreport und die Liste der gespeicherten Wochen zeigen die Anzahl der markierten Fahrtage. Die Monatsübersicht ordnet jeden Fahrtag seinem Kalenderdatum zu. Beide Berichte lassen sich als PDF teilen oder herunterladen.
+- **Dienstplan einlesen:** Tage, Einsatzorte und Dienstzeiten werden aus dem PDF erkannt. Einsatzorte ohne Straße sind rot markiert.
+- **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen.
+- **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und **Karte** der Tagesroute.
+- **Verlauf** mit Jahresdiagramm, Monatsübersicht und Beträgen.
+- **Export:** Wochen-, Monats- und Jahresbericht als PDF, alle Fahrten eines Jahres als CSV für Excel oder Numbers.
+- **Pauschalen** einstellbar (voreingestellt 0,30 € je km und 14 € je Tag über 8 Std).
+- **Datensicherung** als JSON-Datei, Import führt Daten zusammen.
 
-## Datensicherung
+## Bedienung
 
-Verlauf, Adressbuch und Start/Ende liegen nur im Browser. Safari kann diese Daten löschen, wenn eine Website länger nicht genutzt wurde. Exportiere deshalb regelmäßig unter „Datensicherung“ eine JSON-Datei, z. B. in die Dateien-App. Beim Import werden die Daten zusammengeführt. Gleiche Wochen werden durch die Sicherung ersetzt.
+1. Unter **Einstellungen** Start- und Endadresse eintragen (meist die Wohnadresse).
+2. Unter **Woche** den Dienstplan wählen, Einsatzorte und „> 8 Std“ prüfen und **Kilometer berechnen** tippen.
+3. Unter **Verlauf** Berichte erstellen. Eine Woche erneut zu berechnen ersetzt den bisherigen Eintrag.
 
-## Lokal starten
+Verlauf und Einstellungen liegen nur in diesem Browser. Safari kann solche Daten löschen, wenn eine Website länger nicht genutzt wurde. Exportiere deshalb regelmäßig eine Sicherung.
 
-Öffne im Projektordner ein Terminal, führe `python -m http.server 3000 --bind 127.0.0.1` aus und rufe `http://127.0.0.1:3000/` im Browser auf.
-
-## Auf dem iPhone und offline
-
-Öffne die App einmal mit Internetverbindung in Safari und warte auf „App ist für den Offline-Start bereit.“ Über „Teilen“ und „Zum Home-Bildschirm“ erhältst du das App-Symbol. Öffne auch die App vom Home-Bildschirm aus einmal online, damit sie ihre Dateien für den Offline-Start speichern kann.
-
-Offline kannst du Dienstpläne einlesen und PDF-Berichte aus gespeicherten Fahrtagen erstellen. Neue Adress- und Routenabfragen benötigen eine Internetverbindung.
+**iPhone:** Die App einmal online in Safari öffnen, dann „Teilen“ → „Zum Home-Bildschirm“. Offline lassen sich Dienstpläne einlesen und Berichte aus gespeicherten Daten erstellen; neue Strecken und die Karte brauchen Internet.
 
 ## Daten und Dienste
 
-PDF.js liest den Dienstplan lokal aus. PDF.js 3.11.174 und jsPDF 2.5.1 liegen im Ordner `vendor/` (aus den npm-Paketen `pdfjs-dist` und `jspdf`), die Seite lädt keine Skripte von fremden Servern. Für die Streckenberechnung sendet sie Adressen an Nominatim und Koordinaten an OSRM. Einstellungen, Adressbuch, Verlauf und zwischengespeicherte Ergebnisse liegen im jeweiligen Browser. Die Berichte verwenden die gespeicherten Tageswerte.
+Der Dienstplan wird nur auf dem Gerät gelesen. Für die Strecken sendet die App Adressen an Nominatim und Koordinaten an OSRM (beide OpenStreetMap), die Karte lädt Kartenbilder von tile.openstreetmap.org. Gespeichert wird in IndexedDB; Daten der früheren Version aus localStorage werden beim ersten Start übernommen.
 
-## Tests
+## Entwicklung
 
-Die Erkennung der Einsatzorte steht in `parser.js` und hat Tests in `test/`. Sie laufen mit Node.js 18 oder neuer:
+Svelte 5, TypeScript und Vite. Node.js 22.13 oder neuer.
 
 ```
-npm test
+npm install
+npm run dev      # Entwicklungsserver
+npm test         # Tests (Vitest)
+npm run check    # Typprüfung
+npm run build    # fertige App in dist/
 ```
 
-Wenn ein Dienstplan nicht richtig erkannt wird, ergänze am besten einen Test mit der betroffenen Zeile (mit erfundenem Namen und erfundener Adresse).
+| Ordner | Inhalt |
+|---|---|
+| `src/lib/parser.ts` | Erkennung von Tagen, Adressen und Dienstzeiten |
+| `src/lib/routing.ts` | Adresssuche und Streckenberechnung |
+| `src/lib/db.ts` | Speicherung in IndexedDB und Übernahme alter Daten |
+| `src/lib/stats.ts`, `reports.ts`, `csv.ts` | Auswertungen, PDFs und CSV |
+| `src/lib/state.svelte.ts` | Zustand der App und Aktionen |
+| `src/components/` | Oberfläche |
+| `tests/` | Tests |
+
+Wird ein Dienstplan nicht richtig erkannt, ergänze am besten einen Test in `tests/parser.test.ts` mit der betroffenen Zeile (mit erfundenem Namen und erfundener Adresse).
+
+## Veröffentlichung
+
+Der Workflow `.github/workflows/pages.yml` prüft jeden Pull Request und veröffentlicht `main` auf GitHub Pages. Dafür muss in den Repository-Einstellungen unter **Pages → Build and deployment → Source** „GitHub Actions“ ausgewählt sein.
