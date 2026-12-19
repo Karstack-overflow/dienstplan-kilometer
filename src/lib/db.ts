@@ -2,6 +2,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { DEFAULT_SETTINGS, type History, type Leg, type Settings, type Week } from './types';
 import type { RouteCache } from './routing';
+import { ratesFromSettings } from './rates';
 
 const DB_NAME = 'dienstplan-kilometer';
 
@@ -65,13 +66,37 @@ export interface Loaded {
 
 export async function loadAll(): Promise<Loaded> {
   await migrateFromLocalStorage();
+  await stampWeekAddresses();
   const [settings, book, weeks, lastBackup] = await Promise.all([
     kvGet<Settings>('settings'),
     kvGet<string[]>('book'),
     loadWeeks(),
     kvGet<string>('lastBackup'),
   ]);
-  return { settings: { ...DEFAULT_SETTINGS, ...settings }, book: book ?? [], weeks, lastBackup: lastBackup ?? null };
+  // Ältere Einstellungen hatten nur einen festen Satz (kmRate, mealAllowance).
+  const s = settings ?? DEFAULT_SETTINGS;
+  return {
+    settings: { start: s.start ?? '', end: s.end ?? '', rates: ratesFromSettings(s) },
+    book: book ?? [],
+    weeks,
+    lastBackup: lastBackup ?? null,
+  };
+}
+
+/**
+ * Ältere Wochen haben keine eigene Start- und Endadresse und nutzten die aus den Einstellungen.
+ * Einmalig die aktuellen Adressen eintragen, damit sie sich bei einem Umzug nicht mitändern.
+ */
+export async function stampWeekAddresses() {
+  if (await kvGet('stamped')) return;
+  const s = await kvGet<Settings>('settings');
+  if (!s?.start && !s?.end) return; // Noch keine Adressen – beim nächsten Start erneut versuchen.
+  const weeks = await loadWeeks();
+  const changed = Object.entries(weeks)
+    .filter(([, w]) => w.start === undefined || w.end === undefined)
+    .map(([k, w]): [string, Week] => [k, { ...w, start: w.start ?? s.start, end: w.end ?? s.end }]);
+  if (changed.length) await putMany('weeks', changed);
+  await kvSet('stamped', new Date().toISOString());
 }
 
 /** Übernimmt einmalig die Daten der alten Version. localStorage bleibt als Rückfall unverändert. */
@@ -89,7 +114,7 @@ export async function migrateFromLocalStorage(ls: Storage | undefined = globalTh
   const geo = read<Record<string, [number, number]>>('geo');
   const legs = read<Record<string, number>>('leg');
   const book = read<string[]>('book');
-  const settings: Settings = { ...DEFAULT_SETTINGS, start: read<string>('start') ?? '', end: read<string>('end') ?? '' };
+  const settings: Settings = { ...structuredClone(DEFAULT_SETTINGS), start: read<string>('start') ?? '', end: read<string>('end') ?? '' };
 
   if (hist) await saveWeeks(hist);
   if (geo) await mergeGeo(geo);

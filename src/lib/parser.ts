@@ -27,6 +27,9 @@ const TIMES = /\d\d:\d\d(-\d\d:\d\d)?/g;
 const PHONE = /\b0\d{2,5}[/ ]?\d{4,}\b/g;
 const RANGE = /(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)\s*(?:-|–|bis)\s*([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g;
 const CLOCK = /(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g;
+const DURATION = /(?<![\d:.])(\d{1,2}):([0-5]\d)(?![\d:])/;
+// Eine Zeile, die nur aus einer Straße besteht, z. B. „Lerchenwiese 2“.
+const STREET_LINE = new RegExp(`^\\s*(?:(?:${STREET.source})|(?:${PREFIX}\\s)?${WORD}(?:\\s${LINK}\\s${WORD})*\\s*\\d+\\s?[a-zA-Z]?)\\s*$`);
 
 /** true, wenn eine Adresse eine Straße enthält. Ohne Straße landet die Route in der Ortsmitte. */
 export function hasStreet(addr: string): boolean {
@@ -41,8 +44,11 @@ function dayFrom(m: RegExpMatchArray): PlanDay {
   return { label: `${wd} ${m[2]}.${m[3]}.${year}`, iso: `${year}-${m[3]}-${m[2]}`, gt8: false, stops: [], shift: null };
 }
 
-/** Liest die Adresse aus einer Zeile, oder null, wenn dort keine PLZ mit Ort steht. */
-export function addressFrom(line: string, prev?: string): string | null {
+/**
+ * Liest die Adresse aus einer Zeile, oder null, wenn dort keine PLZ mit Ort steht.
+ * Fehlt die Straße, wird sie in der Zeile davor oder danach gesucht (next2 ist die übernächste Zeile).
+ */
+export function addressFrom(line: string, prev?: string, next?: string, next2?: string): string | null {
   const l = clean(line);
   const m = l.match(PLZ);
   if (!m || m.index === undefined) return null;
@@ -58,6 +64,8 @@ export function addressFrom(line: string, prev?: string): string | null {
     const q = prev.match(STREET);
     if (q) st = q[0].trim();
   }
+  // Straße in der Zeile danach – aber nicht, wenn sie schon zur nächsten PLZ-Zeile gehört.
+  if (!st && next && STREET_LINE.test(next) && !(next2 && PLZ.test(clean(next2)))) st = next.trim();
   return (st ? st + ', ' : '') + m[1] + ' ' + m[2].trim();
 }
 
@@ -67,7 +75,7 @@ export function addressFrom(line: string, prev?: string): string | null {
  * ist die dienstfreie Zeit, der Rest ist der Dienst. So klappt es unabhängig von der Reihenfolge
  * und auch bei Diensten über Mitternacht.
  */
-export function shiftFrom(lines: string[]): Shift | null {
+export function shiftFrom(lines: string[], durations = false): Shift | null {
   const covered = new Array<boolean>(1440).fill(false);
   const mark = (a: number, b: number) => {
     for (let m = a; ; m = (m + 1) % 1440) {
@@ -76,15 +84,32 @@ export function shiftFrom(lines: string[]): Shift | null {
     }
   };
   let count = 0;
+  let lastStart: number | null = null;
   for (const line of lines) {
     const rest = line.replace(RANGE, (_, h1, m1, h2, m2) => {
       mark(Number(h1) * 60 + Number(m1), Number(h2) * 60 + Number(m2));
       count += 2;
       return ' ';
     });
+    // Mit Spalte „Dauer“: Die Zeit in der Adresszeile und eine Zeile nur mit Zeit sind Dauern
+    // und gehören zur letzten Uhrzeit davor (Ankunft bzw. Beginn der Pause).
+    const plz = durations ? clean(rest).match(PLZ) : null;
+    if (durations && (plz || /^\s*\d{1,2}:\d\d\s*$/.test(rest))) {
+      const d = (plz ? clean(rest).slice(0, plz.index) : rest).match(DURATION);
+      if (d && lastStart !== null) {
+        const len = Number(d[1]) * 60 + Number(d[2]);
+        if (len > 0 && len < 1440) {
+          mark(lastStart, (lastStart + len) % 1440);
+          count++;
+        }
+        lastStart = null;
+      }
+      continue;
+    }
     for (const m of rest.matchAll(CLOCK)) {
       const v = Number(m[1]) * 60 + Number(m[2]);
       mark(v, v);
+      lastStart = v;
       count++;
     }
   }
@@ -107,7 +132,14 @@ export function shiftFrom(lines: string[]): Shift | null {
   return { start: hm(start), end: hm(end), minutes };
 }
 
+/** true, wenn der Kopf des Dienstplans eine Spalte „Dauer“ hat. */
+export function hasDurationColumn(lines: string[]): boolean {
+  const first = lines.findIndex((l) => DAY.test(l));
+  return lines.slice(0, first < 0 ? lines.length : first).some((l) => /\bDauer\b/i.test(l));
+}
+
 export function parse(lines: string[]): PlanDay[] {
+  const durations = hasDurationColumn(lines);
   const out: PlanDay[] = [];
   const dayLines: string[][] = [];
   let cur: PlanDay | null = null;
@@ -128,11 +160,11 @@ export function parse(lines: string[]): PlanDay[] {
     }
     if (!cur) return;
     dayLines[out.indexOf(cur)].push(line);
-    const addr = addressFrom(line, i > 0 ? lines[i - 1] : undefined);
+    const addr = addressFrom(line, i > 0 ? lines[i - 1] : undefined, lines[i + 1], lines[i + 2]);
     if (addr && cur.stops[cur.stops.length - 1] !== addr) cur.stops.push(addr);
   });
   out.forEach((d, i) => {
-    d.shift = shiftFrom(dayLines[i]);
+    d.shift = shiftFrom(dayLines[i], durations);
     d.gt8 = !!d.shift && d.shift.minutes > 8 * 60;
   });
   return out;

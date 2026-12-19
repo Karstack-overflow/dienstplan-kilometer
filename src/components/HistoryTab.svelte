@@ -89,7 +89,7 @@
       <button class="sec" onclick={exportYear}>Jahresübersicht {year} (PDF)</button>
       <button class="sec" onclick={exportCsv}>Alle Fahrten {year} (Excel/CSV)</button>
     </div>
-    <p class="note">Beträge mit {fmtEur(app.settings.kmRate)} je km und {fmtEur(app.settings.mealAllowance)} je Tag über 8 Std – änderbar unter „Einstellungen“.</p>
+    <p class="note">Beträge nach den Pauschalen, die am jeweiligen Tag galten – änderbar unter „Einstellungen“.</p>
     {#if status.text}<p class={["note", { err: status.err }]} role="status">{status.text}</p>{/if}
   </section>
 

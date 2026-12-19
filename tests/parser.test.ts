@@ -93,3 +93,61 @@ describe('Dienstzeit und > 8 Std', () => {
     expect(parse(['Mo 07.12.2026 06:00-14:00'])[0].gt8).toBe(false);
   });
 });
+
+// Aufbau wie ein echter Tourenplan: Ankunft in der ersten Zeile, Dauer in der Adresszeile,
+// Pausen mit Dauer in einer eigenen Zeile. Alle Daten erfunden.
+describe('Tourenplan mit Spalte „Dauer“', () => {
+  const plan = [
+    'Dienstplan 50.Wo. für Erika Muster (12345) 01.12.2026 10:00',
+    'Tag',
+    'Auftrags - ID Name Ankunft Telefon',
+    'Kunden - ID Straße Dauer PLZ Ort',
+    'Mo 07.12.2026',
+    '1 11111111 Firma Beispiel 08:00 01234/111111',
+    '22222 Musterstr. 15 08:05 12345 Musterstadt',
+    '0 Pause 12:30',
+    '00:30',
+    'Di 08.12.2026',
+    '1 3333333 Muster GmbH 08:00 01234/22222',
+    '44444 Gartenstraße 16 00:50 23456 Beispielhausen',
+    '0 Pause 12:30',
+    '00:30',
+    '2 3333334 Werkstatt Beispiel 15:00 01234/33333',
+    '44445- Ringstraße 2 01:00 23456 Beispielhausen',
+    'Nachmittag SA nur bis 13 Uhr',
+    'Do 10.12.2026',
+    '1 11111112 Schulungszentrum 08:00 01234/44444',
+    '55555 Nord-Süd 08:30 34567 Neudorf',
+    'Lerchenwiese 2',
+    '0 Pause 12:30',
+    '00:30',
+    'Sa 12.12.2026',
+    '1 6666666 Verein Beispiel 08:00-14:00 Sa. 08:00',
+    '77777 SA Sa. Neustädter Str. 119 06:00 45678 Altstadt',
+  ];
+  const days = parse(plan);
+
+  test('Dauer und Pausendauer sind keine Uhrzeiten', () => {
+    expect(days.map((d) => d.shift)).toEqual([
+      { start: '08:00', end: '16:05', minutes: 485 },
+      { start: '08:00', end: '16:00', minutes: 480 },
+      { start: '08:00', end: '16:30', minutes: 510 },
+      { start: '08:00', end: '14:00', minutes: 360 },
+    ]);
+    expect(days.map((d) => d.gt8)).toEqual([true, false, true, false]);
+  });
+  test('Kundennummer vor der Straße und Straße in der Zeile danach', () => {
+    expect(days.map((d) => d.stops)).toEqual([
+      ['Musterstr. 15, 12345 Musterstadt'],
+      ['Gartenstraße 16, 23456 Beispielhausen', 'Ringstraße 2, 23456 Beispielhausen'],
+      ['Lerchenwiese 2, 34567 Neudorf'],
+      ['Neustädter Str. 119, 45678 Altstadt'],
+    ]);
+  });
+  test('ohne Spalte „Dauer“ bleiben Zeiten Uhrzeiten', () => {
+    expect(shiftFrom(['08:00 A', '44444 Gartenstraße 16 09:30 23456 Beispielhausen'])).toEqual({ start: '08:00', end: '09:30', minutes: 90 });
+  });
+  test('Straße in der nächsten Zeile gehört nicht zur folgenden PLZ-Zeile', () => {
+    expect(stopsOf('Termin 12345 Berlin', 'Lindenweg 7', '12345 Berlin')).toEqual(['12345 Berlin', 'Lindenweg 7, 12345 Berlin']);
+  });
+});

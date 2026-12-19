@@ -1,17 +1,44 @@
 <script lang="ts">
   import { app, saveSettings, removeFromBook, exportBackup, importBackup } from '../lib/state.svelte';
-  import { DEFAULT_SETTINGS } from '../lib/types';
-  import { plural } from '../lib/format';
+  import { fmtEur, isoToDe, plural } from '../lib/format';
+  import { normalizeRates, rateFor, until } from '../lib/rates';
   import { shareFile } from '../lib/share';
 
   let backupStatus = $state({ text: '', err: false });
   let fileInput: HTMLInputElement;
   const weekCount = $derived(Object.keys(app.weeks).length);
 
-  function setRate(field: 'kmRate' | 'mealAllowance', value: string) {
-    const n = Number(value.replace(',', '.'));
-    app.settings[field] = Number.isFinite(n) && n >= 0 ? n : DEFAULT_SETTINGS[field];
+  const today = new Date().toISOString().slice(0, 10);
+  const current = $derived(rateFor(app.settings.rates, today));
+  let rateMsg = $state('');
+
+  function commitRates() {
+    const before = app.settings.rates.length;
+    app.settings.rates = normalizeRates($state.snapshot(app.settings.rates));
+    rateMsg = app.settings.rates.length < before ? 'Zwei Zeiträume hatten dasselbe Datum und wurden zusammengefasst.' : '';
     saveSettings();
+  }
+  function setAmount(i: number, field: 'kmRate' | 'mealAllowance', value: string) {
+    const n = Number(value.replace(',', '.'));
+    if (Number.isFinite(n) && n >= 0) app.settings.rates[i][field] = n;
+    commitRates();
+  }
+  function setFrom(i: number, value: string) {
+    if (!value) return;
+    app.settings.rates[i].from = value;
+    commitRates();
+  }
+  function addPeriod() {
+    const last = app.settings.rates[app.settings.rates.length - 1];
+    // Vorschlag: ab dem 1. des nächsten Monats, nach dem letzten Zeitraum.
+    const d = new Date(Math.max(Date.now(), last.from ? Date.parse(last.from + 'T00:00:00Z') : 0));
+    const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+    app.settings.rates.push({ from, kmRate: last.kmRate, mealAllowance: last.mealAllowance });
+    commitRates();
+  }
+  function removePeriod(i: number) {
+    app.settings.rates.splice(i, 1);
+    commitRates();
   }
 
   async function doExport() {
@@ -46,21 +73,40 @@
   <input id="start" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.start} onchange={saveSettings} />
   <label for="end">Endadresse</label>
   <input id="end" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.end} onchange={saveSettings} />
-  <p class="note">Meist deine Wohnadresse. Jede Tagesroute beginnt hier und endet dort.</p>
+  <p class="note">Meist deine Wohnadresse. Jede Tagesroute beginnt hier und endet dort. Die Adressen gelten für neu eingelesene
+    Wochen; gespeicherte Wochen behalten ihre Adressen (z. B. nach einem Umzug). Für eine einzelne Woche änderst du sie im Reiter
+    „Woche“ – bei gespeicherten Wochen über „Öffnen“ im Verlauf.</p>
 </section>
 
 <section class="card">
   <h2>Pauschalen</h2>
-  <div class="rates">
-    <div>
-      <label for="kmrate">Kilometergeld je km (€)</label>
-      <input id="kmrate" type="number" inputmode="decimal" min="0" step="0.01" value={app.settings.kmRate} onchange={(e) => setRate('kmRate', e.currentTarget.value)} />
-    </div>
-    <div>
-      <label for="meal">Verpflegung je Tag über 8 Std (€)</label>
-      <input id="meal" type="number" inputmode="decimal" min="0" step="0.5" value={app.settings.mealAllowance} onchange={(e) => setRate('mealAllowance', e.currentTarget.value)} />
-    </div>
+  <p class="note" style="margin-top:0">Aktuell gilt: <b>{fmtEur(current.kmRate)}</b> je km und <b>{fmtEur(current.mealAllowance)}</b> je Tag über 8 Std.
+    Ändern sich die Sätze, lege einen neuen Zeitraum an. Jeder Fahrtag wird mit dem Satz berechnet, der an seinem Datum galt –
+    auch bei bereits gespeicherten Wochen.</p>
+  <div class="tw">
+    <table class="rates">
+      <thead><tr><th>Gültig</th><th class="num">Kilometergeld je km (€)</th><th class="num">Verpflegung je Tag (€)</th><th><span class="sr">Aktion</span></th></tr></thead>
+      <tbody>
+        {#each app.settings.rates as r, i (i + r.from)}
+          <tr>
+            <td>
+              {#if i === 0}
+                <span>von Anfang an</span>
+              {:else}
+                <label class="inline-label">ab <input type="date" value={r.from} aria-label="Gültig ab" onchange={(e) => setFrom(i, e.currentTarget.value)} /></label>
+              {/if}
+              <span class="note until">{until(app.settings.rates, i) ? 'bis ' + isoToDe(until(app.settings.rates, i)) : 'gilt bis auf Weiteres'}</span>
+            </td>
+            <td class="num"><input type="number" inputmode="decimal" min="0" step="0.01" value={r.kmRate} aria-label="Kilometergeld je km in Euro, Zeitraum {i + 1}" onchange={(e) => setAmount(i, 'kmRate', e.currentTarget.value)} /></td>
+            <td class="num"><input type="number" inputmode="decimal" min="0" step="0.5" value={r.mealAllowance} aria-label="Verpflegung je Tag in Euro, Zeitraum {i + 1}" onchange={(e) => setAmount(i, 'mealAllowance', e.currentTarget.value)} /></td>
+            <td>{#if i > 0}<button class="ghost danger" aria-label="Zeitraum ab {isoToDe(r.from)} entfernen" onclick={() => removePeriod(i)}>✕</button>{/if}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
   </div>
+  <button class="sec" style="margin-top:10px" onclick={addPeriod}>+ Neuer Zeitraum</button>
+  {#if rateMsg}<p class="note err" role="status">{rateMsg}</p>{/if}
   <p class="note">Voreingestellt sind 0,30 € je gefahrenem Kilometer (Dienstreise mit dem eigenen Auto) und 14 € Verpflegungspauschale
     bei mehr als 8 Stunden Abwesenheit. Welche Sätze für dich gelten, hängt von deiner Situation und deinem Arbeitgeber ab –
     bitte im Zweifel nachfragen. Die App ersetzt keine Steuerberatung.</p>
@@ -101,7 +147,11 @@
 </section>
 
 <style>
-  .rates { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 14px; }
+  .rates td { vertical-align: top; }
+  .rates input[type=number] { width: 7.5em; text-align: right; }
+  .rates input[type=date] { padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  .inline-label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ink); font-size: 1rem; }
+  .until { display: block; margin-top: 4px; }
   summary { cursor: pointer; }
   .inline { display: inline; }
   .bk { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 4px 0; }
