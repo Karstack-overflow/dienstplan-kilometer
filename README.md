@@ -10,7 +10,7 @@ Liest einen Dienstplan als PDF ein, berechnet die gefahrenen Kilometer pro Tag u
 - **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und **Karte** der Tagesroute.
 - **Verlauf** mit Jahresdiagramm, Monatsübersicht und Beträgen.
 - **Export:** Wochen-, Monats- und Jahresbericht als PDF, alle Fahrten eines Jahres als CSV für Excel oder Numbers.
-- **Pauschalen** einstellbar (voreingestellt 0,30 € je km und 14 € je Tag über 8 Std).
+- **Pauschalen mit Gültigkeitszeitraum** (voreingestellt 0,30 € je km und 14 € je Tag über 8 Std). Ändern sich die Sätze, legst du einen neuen Zeitraum „ab“ an; jeder Fahrtag wird mit dem Satz seines Datums berechnet.
 - **Datensicherung** als JSON-Datei, Import führt Daten zusammen.
 
 ## Bedienung

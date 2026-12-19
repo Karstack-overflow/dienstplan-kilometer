@@ -1,3 +1,5 @@
+import { DEFAULT_RATE, type RatePeriod } from './rates';
+
 /** Erkannte Dienstzeit eines Tages, z. B. 06:00–15:30. */
 export interface Shift {
   start: string;
@@ -53,17 +55,14 @@ export type History = Record<string, Week>;
 export interface Settings {
   start: string;
   end: string;
-  /** Erstattung pro gefahrenem Kilometer in Euro. */
-  kmRate: number;
-  /** Verpflegungspauschale für Tage mit mehr als 8 Stunden in Euro. */
-  mealAllowance: number;
+  /** Kilometergeld und Verpflegungspauschale mit Gültigkeitszeitraum. */
+  rates: RatePeriod[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   start: '',
   end: '',
-  kmRate: 0.3,
-  mealAllowance: 14,
+  rates: [{ ...DEFAULT_RATE }],
 };
 
 /** Zwischengespeicherte Strecke: Kilometer und (optional) Linienverlauf für die Karte. */

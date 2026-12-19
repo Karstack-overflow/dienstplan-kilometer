@@ -1,5 +1,6 @@
 // Sicherung als JSON. Liest auch Sicherungen der alten Version (version 1).
-import { DEFAULT_SETTINGS, type History, type Leg, type Settings, type Week } from './types';
+import type { History, Leg, Settings, Week } from './types';
+import { ratesFromSettings } from './rates';
 
 export const BACKUP_APP = 'dienstplan-kilometer';
 
@@ -20,7 +21,6 @@ export function makeBackup(d: Omit<Backup, 'app' | 'version' | 'exported'>, now 
 
 const isObj = (v: unknown): v is Record<string, any> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const ISO = /^\d{4}-\d\d-\d\d$/;
-const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : d);
 
 export function isValidWeek(w: unknown): w is Week {
   return (
@@ -50,8 +50,7 @@ export function parseBackup(text: string): Backup {
   const settings: Settings = {
     start: typeof s.start === 'string' ? s.start : '',
     end: typeof s.end === 'string' ? s.end : '',
-    kmRate: num(s.kmRate, DEFAULT_SETTINGS.kmRate),
-    mealAllowance: num(s.mealAllowance, DEFAULT_SETTINGS.mealAllowance),
+    rates: ratesFromSettings(s),
   };
 
   // Wochen ohne eigene Adressen nutzten die Adressen aus den Einstellungen dieser Sicherung.
