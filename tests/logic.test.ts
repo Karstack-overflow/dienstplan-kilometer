@@ -52,6 +52,9 @@ describe('Sicherung', () => {
   test('Version 1 der alten App wird gelesen', () => {
     const b = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', version: 1, start: 'A', end: 'B', book: ['X', 3], hist, geo: { X: [1, 2] }, leg: { 'A > B': 5 } }));
     expect(b.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'A', end: 'B' });
+    // Einzelner Satz im alten Format wird zu einem Zeitraum.
+    const old = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', hist: {}, settings: { start: '', end: '', kmRate: 0.38, mealAllowance: 15 } }));
+    expect(old.settings.rates).toEqual([{ from: '', kmRate: 0.38, mealAllowance: 15 }]);
     expect(b.book).toEqual(['X']);
     expect(b.leg).toEqual({ 'A > B': { km: 5 } });
     expect(Object.keys(b.hist)).toEqual(['2026-11-30']);
@@ -59,7 +62,7 @@ describe('Sicherung', () => {
   });
   test('aktuelle Version hin und zurück', () => {
     const h = { '2026-11-30': { ...hist['2026-11-30'], start: 'X', end: 'Y' } };
-    const b = makeBackup({ settings: { ...S, kmRate: 0.38 }, book: [], hist: h, geo: {}, leg: { k: { km: 1, line: 'abc' } } });
+    const b = makeBackup({ settings: { ...S, rates: [{ from: '', kmRate: 0.3, mealAllowance: 14 }, { from: '2026-07-01', kmRate: 0.38, mealAllowance: 14 }] }, book: [], hist: h, geo: {}, leg: { k: { km: 1, line: 'abc' } } });
     expect(parseBackup(JSON.stringify(b))).toEqual(b);
   });
   test('ungültige Dateien und Wochen', () => {
