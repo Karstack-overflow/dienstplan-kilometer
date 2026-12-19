@@ -8,6 +8,16 @@
   let fileInput: HTMLInputElement;
   const weekCount = $derived(Object.keys(app.weeks).length);
 
+  function setStart() {
+    if (app.settings.roundTrip) app.settings.end = app.settings.start;
+    saveSettings();
+  }
+  function setRoundTrip(on: boolean) {
+    app.settings.roundTrip = on;
+    if (on) app.settings.end = app.settings.start;
+    saveSettings();
+  }
+
   const today = new Date().toISOString().slice(0, 10);
   const current = $derived(rateFor(app.settings.rates, today));
   let rateMsg = $state('');
@@ -67,13 +77,17 @@
 </script>
 
 <section class="card">
-  <h2>Start und Ende der Fahrten</h2>
+  <h2>Wohnadresse</h2>
   <datalist id="book-s">{#each app.book as a (a)}<option value={a}></option>{/each}</datalist>
-  <label for="start">Startadresse</label>
-  <input id="start" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.start} onchange={saveSettings} />
-  <label for="end">Endadresse</label>
-  <input id="end" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.end} onchange={saveSettings} />
-  <p class="note">Meist deine Wohnadresse. Jede Tagesroute beginnt hier und endet dort. Die Adressen gelten für neu eingelesene
+  <label for="start">Start der Fahrten</label>
+  <input id="start" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.start} onchange={setStart} />
+  <label class="chk"><input id="roundtrip" type="checkbox" checked={app.settings.roundTrip} onchange={(e) => setRoundTrip(e.currentTarget.checked)} />
+    Fahrten enden wieder hier</label>
+  {#if !app.settings.roundTrip}
+    <label for="end">Ende der Fahrten</label>
+    <input id="end" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.end} onchange={saveSettings} />
+  {/if}
+  <p class="note">Jede Tagesroute beginnt hier und endet {app.settings.roundTrip ? 'hier' : 'an der Endadresse'}. Die Adressen gelten für neu eingelesene
     Wochen; gespeicherte Wochen behalten ihre Adressen (z. B. nach einem Umzug). Für eine einzelne Woche änderst du sie im Reiter
     „Woche“ – bei gespeicherten Wochen über „Öffnen“ im Verlauf.</p>
 </section>
@@ -147,6 +161,8 @@
 </section>
 
 <style>
+  .chk { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--ink); font-size: 1rem; cursor: pointer; }
+  .chk input { width: 22px; height: 22px; accent-color: var(--acc); }
   .rates td { vertical-align: top; }
   .rates input[type=number] { width: 7.5em; text-align: right; }
   .rates input[type=date] { padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }

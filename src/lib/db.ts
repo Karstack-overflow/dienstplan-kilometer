@@ -1,8 +1,9 @@
 // Speicherung in IndexedDB. Beim ersten Start werden die Daten der alten Version aus localStorage übernommen.
 import { openDB, type IDBPDatabase } from 'idb';
-import { DEFAULT_SETTINGS, type History, type Leg, type Settings, type Week } from './types';
+import { DEFAULT_SETTINGS, normalizeSettings, type History, type Leg, type Settings, type Week } from './types';
 import type { RouteCache } from './routing';
 import { ratesFromSettings } from './rates';
+import { normalizeCar, type Car } from './carcost';
 
 const DB_NAME = 'dienstplan-kilometer';
 
@@ -62,24 +63,27 @@ export interface Loaded {
   book: string[];
   weeks: History;
   lastBackup: string | null;
+  car: Car;
 }
 
 export async function loadAll(): Promise<Loaded> {
   await migrateFromLocalStorage();
   await stampWeekAddresses();
-  const [settings, book, weeks, lastBackup] = await Promise.all([
+  const [settings, book, weeks, lastBackup, car] = await Promise.all([
     kvGet<Settings>('settings'),
     kvGet<string[]>('book'),
     loadWeeks(),
     kvGet<string>('lastBackup'),
+    kvGet<unknown>('car'),
   ]);
   // Ältere Einstellungen hatten nur einen festen Satz (kmRate, mealAllowance).
   const s = settings ?? DEFAULT_SETTINGS;
   return {
-    settings: { start: s.start ?? '', end: s.end ?? '', rates: ratesFromSettings(s) },
+    settings: normalizeSettings(s, ratesFromSettings(s)),
     book: book ?? [],
     weeks,
     lastBackup: lastBackup ?? null,
+    car: normalizeCar(car),
   };
 }
 
@@ -114,7 +118,7 @@ export async function migrateFromLocalStorage(ls: Storage | undefined = globalTh
   const geo = read<Record<string, [number, number]>>('geo');
   const legs = read<Record<string, number>>('leg');
   const book = read<string[]>('book');
-  const settings: Settings = { ...structuredClone(DEFAULT_SETTINGS), start: read<string>('start') ?? '', end: read<string>('end') ?? '' };
+  const settings: Settings = normalizeSettings({ start: read<string>('start') ?? '', end: read<string>('end') ?? '' }, structuredClone(DEFAULT_SETTINGS.rates));
 
   if (hist) await saveWeeks(hist);
   if (geo) await mergeGeo(geo);

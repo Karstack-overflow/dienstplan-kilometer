@@ -53,8 +53,12 @@ export interface Week {
 export type History = Record<string, Week>;
 
 export interface Settings {
+  /** Wohnadresse: Start jeder Tagesroute. */
   start: string;
+  /** Ende jeder Tagesroute. Bei roundTrip immer gleich start. */
   end: string;
+  /** Fahrten enden wieder an der Startadresse. */
+  roundTrip: boolean;
   /** Kilometergeld und Verpflegungspauschale mit Gültigkeitszeitraum. */
   rates: RatePeriod[];
 }
@@ -62,8 +66,17 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   start: '',
   end: '',
+  roundTrip: true,
   rates: [{ ...DEFAULT_RATE }],
 };
+
+/** Bringt gespeicherte Einstellungen (auch ältere ohne roundTrip) in die aktuelle Form. */
+export function normalizeSettings(s: Partial<Settings>, rates: RatePeriod[]): Settings {
+  const start = typeof s.start === 'string' ? s.start : '';
+  const end = typeof s.end === 'string' ? s.end : '';
+  const roundTrip = typeof s.roundTrip === 'boolean' ? s.roundTrip : !end.trim() || end.trim() === start.trim();
+  return { start, end: roundTrip ? start : end, roundTrip, rates };
+}
 
 /** Zwischengespeicherte Strecke: Kilometer und (optional) Linienverlauf für die Karte. */
 export interface Leg {

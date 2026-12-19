@@ -1,11 +1,12 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { makeBackup, parseBackup } from '../src/lib/backup';
+import { DEFAULT_CAR } from '../src/lib/carcost';
 import { toCsv } from '../src/lib/csv';
 import { mondayKey } from '../src/lib/format';
 import { decodePolyline, leg, type RouteCache } from '../src/lib/routing';
 import { allDays, byMonth, totals } from '../src/lib/stats';
-import { DEFAULT_SETTINGS, type History, type Leg } from '../src/lib/types';
+import { DEFAULT_SETTINGS, normalizeSettings, type History, type Leg } from '../src/lib/types';
 import { calculate, mergeWithSaved } from '../src/lib/week';
 import * as db from '../src/lib/db';
 
@@ -51,7 +52,7 @@ describe('CSV', () => {
 describe('Sicherung', () => {
   test('Version 1 der alten App wird gelesen', () => {
     const b = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', version: 1, start: 'A', end: 'B', book: ['X', 3], hist, geo: { X: [1, 2] }, leg: { 'A > B': 5 } }));
-    expect(b.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'A', end: 'B' });
+    expect(b.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'A', end: 'B', roundTrip: false });
     // Einzelner Satz im alten Format wird zu einem Zeitraum.
     const old = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', hist: {}, settings: { start: '', end: '', kmRate: 0.38, mealAllowance: 15 } }));
     expect(old.settings.rates).toEqual([{ from: '', kmRate: 0.38, mealAllowance: 15 }]);
@@ -64,6 +65,13 @@ describe('Sicherung', () => {
     const h = { '2026-11-30': { ...hist['2026-11-30'], start: 'X', end: 'Y' } };
     const b = makeBackup({ settings: { ...S, rates: [{ from: '', kmRate: 0.3, mealAllowance: 14 }, { from: '2026-07-01', kmRate: 0.38, mealAllowance: 14 }] }, book: [], hist: h, geo: {}, leg: { k: { km: 1, line: 'abc' } } });
     expect(parseBackup(JSON.stringify(b))).toEqual(b);
+  });
+  test('Autokosten in der Sicherung', () => {
+    const car = { ...DEFAULT_CAR, name: 'Golf', kmSource: 'manuell' as const, kmBusiness: 9000 };
+    const b = makeBackup({ settings: S, book: [], hist: {}, geo: {}, leg: {}, car });
+    expect(parseBackup(JSON.stringify(b)).car).toEqual(car);
+    expect(parseBackup(JSON.stringify({ ...b, car: undefined })).car).toBeUndefined();
+    expect(parseBackup(JSON.stringify({ ...b, car: { price: 'viel' } })).car).toEqual(DEFAULT_CAR);
   });
   test('ungültige Dateien und Wochen', () => {
     expect(() => parseBackup('kein json')).toThrow(/keine gültige/);
@@ -136,7 +144,7 @@ describe('Speicher', () => {
     const ls = { getItem: (k: string) => data[k] ?? null } as Storage;
     await db.migrateFromLocalStorage(ls);
     const all = await db.loadAll();
-    expect(all.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'Home 1', end: 'Home 2' });
+    expect(all.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'Home 1', end: 'Home 2', roundTrip: false });
     expect(all.book).toEqual(['X']);
     // Alte Wochen bekommen einmalig die damaligen Adressen, damit ein späterer Umzug sie nicht ändert.
     expect(all.weeks).toEqual({ '2026-11-30': { ...hist['2026-11-30'], start: 'Home 1', end: 'Home 2' } });
@@ -148,5 +156,18 @@ describe('Speicher', () => {
     await db.saveWeek('2026-12-07', { ...hist['2026-11-30'], label: 'neu' });
     await db.migrateFromLocalStorage(ls);
     expect(Object.keys((await db.loadAll()).weeks)).toEqual(['2026-11-30', '2026-12-07']);
+  });
+});
+
+describe('Wohnadresse und „Ende = Start“', () => {
+  const rates = DEFAULT_SETTINGS.rates;
+  test('gleiche oder fehlende Endadresse heißt hin und zurück', () => {
+    expect(normalizeSettings({ start: 'Wohnweg 1', end: 'Wohnweg 1' }, rates)).toMatchObject({ roundTrip: true, end: 'Wohnweg 1' });
+    expect(normalizeSettings({ start: 'Wohnweg 1', end: '' }, rates)).toMatchObject({ roundTrip: true, end: 'Wohnweg 1' });
+    expect(normalizeSettings({ start: 'Wohnweg 1', end: 'Büro 2' }, rates)).toMatchObject({ roundTrip: false, end: 'Büro 2' });
+  });
+  test('gespeicherter Schalter gewinnt, bei „an“ folgt das Ende dem Start', () => {
+    expect(normalizeSettings({ start: 'Wohnweg 1', end: 'Büro 2', roundTrip: true }, rates)).toMatchObject({ roundTrip: true, end: 'Wohnweg 1' });
+    expect(normalizeSettings({ start: 'Wohnweg 1', end: 'Wohnweg 1', roundTrip: false }, rates)).toMatchObject({ roundTrip: false, end: 'Wohnweg 1' });
   });
 });
