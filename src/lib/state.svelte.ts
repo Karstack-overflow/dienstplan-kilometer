@@ -6,14 +6,17 @@ import { hasStreet, parse } from './parser';
 import { calculate, mergeWithSaved } from './week';
 import { DEFAULT_SETTINGS, type History, type PlanDay, type Settings } from './types';
 import { mondayKey, plural } from './format';
+import { DEFAULT_CAR, type Car } from './carcost';
 
-export type Tab = 'woche' | 'verlauf' | 'einstellungen';
+export type Tab = 'woche' | 'verlauf' | 'auto' | 'einstellungen';
 
 export const app = $state({
   ready: false,
   tab: 'woche' as Tab,
   settings: { ...DEFAULT_SETTINGS } as Settings,
   book: [] as string[],
+  /** Angaben für die Autokosten. */
+  car: { ...DEFAULT_CAR } as Car,
   weeks: {} as History,
   lastBackup: null as string | null,
   storageError: '',
@@ -55,6 +58,7 @@ export async function init() {
     app.book = d.book;
     app.weeks = d.weeks;
     app.lastBackup = d.lastBackup;
+    app.car = d.car;
   } catch (e) {
     app.storageError = 'Der Speicher dieses Browsers ist nicht verfügbar (' + (e as Error).message + '). Daten werden nicht gespeichert.';
   }
@@ -63,6 +67,13 @@ export async function init() {
 }
 
 export const saveSettings = () => persist(() => db.kvSet('settings', plain(app.settings)));
+
+let carTimer: ReturnType<typeof setTimeout> | undefined;
+/** Speichert die Autokosten kurz nach der letzten Eingabe. */
+export function saveCar() {
+  clearTimeout(carTimer);
+  carTimer = setTimeout(() => persist(() => db.kvSet('car', plain(app.car))), 300);
+}
 
 export function addToBook(...addrs: string[]) {
   let changed = false;
@@ -170,7 +181,7 @@ export async function removeWeek(key: string) {
 
 export async function exportBackup(): Promise<{ blob: Blob; name: string; done: () => Promise<void> }> {
   const [geo, leg] = await Promise.all([db.loadGeo(), db.loadLegs()]);
-  const b = makeBackup({ settings: plain(app.settings), book: plain(app.book), hist: plain(app.weeks), geo, leg });
+  const b = makeBackup({ settings: plain(app.settings), book: plain(app.book), hist: plain(app.weeks), geo, leg, car: plain(app.car) });
   return {
     blob: new Blob([JSON.stringify(b)], { type: 'application/json' }),
     name: `Dienstplan-Kilometer-Sicherung-${b.exported.slice(0, 10)}.json`,
@@ -194,12 +205,16 @@ export async function importBackup(text: string, confirm: (weeks: number, replac
     app.settings.end = b.settings.end;
     app.settings.roundTrip = b.settings.roundTrip;
   }
+  // Autokosten nur übernehmen, solange hier noch nichts eingetragen ist.
+  const carUnset = JSON.stringify(plain(app.car)) === JSON.stringify(DEFAULT_CAR);
+  if (b.car && carUnset) app.car = b.car;
   const [geo, legs] = await Promise.all([db.loadGeo(), db.loadLegs()]);
   const ok = await persist(async () => {
     await db.saveWeeks(b.hist);
     await db.mergeGeo(Object.fromEntries(Object.entries(b.geo).filter(([k]) => !geo[k])));
     await db.mergeLegs(Object.fromEntries(Object.entries(b.leg).filter(([k]) => !legs[k])));
     await db.kvSet('settings', plain(app.settings));
+    if (b.car && carUnset) await db.kvSet('car', plain(app.car));
   });
   if (!ok) throw new Error('Die Daten konnten nicht vollständig gespeichert werden.');
   return keys.length;

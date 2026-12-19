@@ -3,6 +3,7 @@ import { openDB, type IDBPDatabase } from 'idb';
 import { DEFAULT_SETTINGS, normalizeSettings, type History, type Leg, type Settings, type Week } from './types';
 import type { RouteCache } from './routing';
 import { ratesFromSettings } from './rates';
+import { normalizeCar, type Car } from './carcost';
 
 const DB_NAME = 'dienstplan-kilometer';
 
@@ -62,16 +63,18 @@ export interface Loaded {
   book: string[];
   weeks: History;
   lastBackup: string | null;
+  car: Car;
 }
 
 export async function loadAll(): Promise<Loaded> {
   await migrateFromLocalStorage();
   await stampWeekAddresses();
-  const [settings, book, weeks, lastBackup] = await Promise.all([
+  const [settings, book, weeks, lastBackup, car] = await Promise.all([
     kvGet<Settings>('settings'),
     kvGet<string[]>('book'),
     loadWeeks(),
     kvGet<string>('lastBackup'),
+    kvGet<unknown>('car'),
   ]);
   // Ältere Einstellungen hatten nur einen festen Satz (kmRate, mealAllowance).
   const s = settings ?? DEFAULT_SETTINGS;
@@ -80,6 +83,7 @@ export async function loadAll(): Promise<Loaded> {
     book: book ?? [],
     weeks,
     lastBackup: lastBackup ?? null,
+    car: normalizeCar(car),
   };
 }
 
