@@ -233,13 +233,16 @@
   .head h2 { margin: 0; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; align-items: start; }
   @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
-  h3 { margin: 18px 0 2px; font-size: .95rem; }
-  .f { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .f label { margin: 8px 0; color: var(--ink); }
-  .f label small { color: var(--mut); }
-  .f input { width: 130px; text-align: right; flex: none; padding: 7px 10px; }
+  h3 { margin: 22px 0 10px; font-size: .95rem; }
+  .f { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
+  .f label { margin: 0; color: var(--ink); font-size: .9rem; }
+  .f label small { color: var(--mut); margin-left: 2px; }
+  .f input { width: 120px; flex: none; padding: 8px 12px; text-align: right; font-variant-numeric: tabular-nums; }
+  /* Ohne Pfeiltasten: die überdecken sonst die Zahl. */
+  .f input[type=number] { appearance: textfield; -moz-appearance: textfield; }
+  .f input::-webkit-inner-spin-button, .f input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
   #car-name { width: 180px; text-align: left; }
-  .seg { display: flex; background: var(--bg); border-radius: 9px; padding: 3px; gap: 2px; margin: 8px 0 4px; }
+  .seg { display: flex; background: var(--bg); border-radius: 9px; padding: 3px; gap: 2px; margin: 0 0 6px; }
   .seg button { flex: 1; background: none; color: var(--mut); font-weight: 600; font-size: .85rem; padding: 7px 6px; min-height: 36px; border-radius: 7px; }
   .seg button.on { background: var(--card); color: var(--acc); box-shadow: var(--shadow); }
   .six { grid-template-columns: repeat(3, 1fr); }
