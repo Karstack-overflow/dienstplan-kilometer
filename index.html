@@ -39,10 +39,16 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:6px;font:inhe
 label.chk{display:flex;align-items:center;gap:8px;margin:0;color:var(--ink);font-size:1rem}
 label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 .note{color:var(--mut);font-size:.85rem;margin-top:10px}
+.note.err{color:var(--err)}
+.warn{color:var(--err);font-size:.85rem;margin:-2px 0 6px}
+input.nostreet{border-color:var(--err);background:#fdf3f3}
+#storage-err{background:#fdf3f3;border-color:var(--err);color:var(--err)}
+.backup-actions{display:flex;flex-wrap:wrap;gap:8px}.backup-actions button{margin-top:0}
 @media print{body{background:#fff}.no-print{display:none!important}.card{border:0;padding:0}}
 </style></head><body><main>
 <h1>Dienstplan-Kilometer</h1>
 <p class="note" id="offline-status" role="status" hidden>App ist für den Offline-Start bereit.</p>
+<section class="card no-print" id="storage-err" role="alert" hidden>Daten konnten in diesem Browser nicht gespeichert werden (Speicher voll oder gesperrt). Bitte unten unter „Datensicherung“ eine Sicherung exportieren.</section>
 
 <section class="card no-print">
 <h2>Start und Ende der Fahrten</h2>
@@ -84,12 +90,28 @@ label.chk input{width:22px;height:22px;accent-color:var(--acc)}
 <div id="weeks"></div>
 </section>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
+<section class="card no-print">
+<h2>Datensicherung</h2>
+<div class="note" style="margin-top:0">Verlauf, Adressbuch und Start/Ende liegen nur in diesem Browser. Exportiere regelmäßig eine Sicherung, z. B. in die Dateien-App. Beim Import werden die Daten zusammengeführt; gleiche Wochen werden durch die Sicherung ersetzt.</div>
+<p id="backup-info" class="note"></p>
+<div class="backup-actions">
+  <button type="button" id="backup-export">Sicherung exportieren</button>
+  <button type="button" class="sec" id="backup-import">Sicherung importieren</button>
+</div>
+<input type="file" id="backup-file" accept="application/json,.json" hidden>
+<p id="backup-status" class="note" role="status"></p>
+</section>
+
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="parser.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
- set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+ set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}
+  catch(e){$('storage-err').hidden=false;return false}}};
+// Bittet den Browser, die Daten nicht automatisch zu löschen (wird nicht überall unterstützt).
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 const msg=(t,err)=>{$('msg').textContent=t;$('msg').className=err?'err':''};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const fmt=n=>n.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -116,15 +138,14 @@ function saveAddr(a){
 }
 renderBook();
 let days=[];
-const STREET=/(?:[A-ZÄÖÜ][\wäöüß-]*\s(?:Str\.|Straße)|[\wäöüÄÖÜß-]*(?:[Ss]tr\.|[Ss]traße|[Ss]trasse|weg|platz|allee|gasse|ring|damm))\s*\d+\s?[a-zA-Z]?\b/;
-
-const PLZ=/(?:^|\s)(\d{5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\-\/ ()]*?)\s*$/;
-const GEN=/((?:(?:Am|An|Im|In|Zum|Zur|Auf|Vor|Bei|Unter|Hinter|Obere|Untere|Alte|Neue)\s)?[A-ZÄÖÜ][\wäöüß.\-]*\s*\d+\s?[a-zA-Z]?)\s*$/;
-const DAY=/^(Mo|Di|Mi|Do|Fr|Sa|So)\s+\d\d\.\d\d\.\d{4}/;
-
+let workerUrl=null;
 async function readLines(file){
-  const w=await (await fetch('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js')).text();
-  pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([w],{type:'text/javascript'}));
+  if(!workerUrl){
+    const r=await fetch('vendor/pdf.worker.min.js');
+    if(!r.ok)throw new Error('PDF-Leser konnte nicht geladen werden ('+r.status+').');
+    workerUrl=URL.createObjectURL(new Blob([await r.text()],{type:'text/javascript'}));
+    pdfjsLib.GlobalWorkerOptions.workerSrc=workerUrl;
+  }
   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
   const lines=[];
   for(let p=1;p<=pdf.numPages;p++){
@@ -136,26 +157,6 @@ async function readLines(file){
     flush();
   }
   return lines;
-}
-
-function parse(lines){
-  const out=[];let cur=null;
-  lines.forEach((l,i)=>{
-    let m=l.match(/^(Mo|Di|Mi|Do|Fr|Sa|So)\s+(\d\d\.\d\d\.\d{4})/);
-    if(m){cur={label:m[1]+' '+m[2],iso:m[2].split('.').reverse().join('-'),gt8:false,stops:[]};out.push(cur);return}
-    if(!cur)return;
-    m=l.match(PLZ);
-    if(!m)return;
-    let s=l.match(STREET),st=s?s[0].trim():'';
-    if(!st){
-      const rest=l.slice(0,m.index).replace(/\d\d:\d\d(-\d\d:\d\d)?/g,' ').replace(/\b0\d{2,5}[\/ ]?\d{4,}\b/g,' ').replace(/\s+/g,' ').trim();
-      const g=rest.match(GEN);if(g)st=g[1].trim();
-    }
-    if(!st&&i>0&&!PLZ.test(lines[i-1])&&!DAY.test(lines[i-1])){const q=lines[i-1].match(STREET);if(q)st=q[0].trim()}
-    const addr=(st?st+', ':'')+m[1]+' '+m[2].trim();
-    if(cur.stops[cur.stops.length-1]!==addr)cur.stops.push(addr);
-  });
-  return out;
 }
 
 function renderPlan(){
@@ -175,10 +176,14 @@ function renderPlan(){
       const row=document.createElement('div');row.className='stop';
       const inp=document.createElement('input');inp.type='text';inp.value=s;inp.setAttribute('list','book');
       inp.setAttribute('aria-label',d.label+' Stopp '+(si+1));
-      inp.addEventListener('change',()=>{d.stops[si]=inp.value.trim()});
+      const warn=document.createElement('div');warn.className='warn';
+      warn.textContent='Keine Straße erkannt. Bitte ergänzen, sonst wird zur Ortsmitte gerechnet.';
+      const check=()=>{const bad=!!inp.value.trim()&&!hasStreet(inp.value);inp.classList.toggle('nostreet',bad);warn.hidden=!bad};
+      inp.addEventListener('input',check);
+      inp.addEventListener('change',()=>{d.stops[si]=inp.value.trim();check()});
       const x=document.createElement('button');x.className='sec x';x.textContent='Entfernen';
       x.addEventListener('click',()=>{d.stops.splice(si,1);renderPlan()});
-      row.append(inp,x);wrap.append(row);
+      row.append(inp,x);wrap.append(row,warn);check();
     });
     const add=document.createElement('button');add.className='sec';add.textContent='Adresse hinzufügen';
     add.addEventListener('click',()=>{d.stops.push('');renderPlan();
@@ -216,6 +221,8 @@ async function loadPdf(f,expect){
     days=nd;renderPlan();
     const n=days.reduce((a,d)=>a+d.stops.length,0);
     let t=n+' Einsatzorte an '+days.filter(d=>d.stops.length).length+' Tagen erkannt.';
+    const noStreet=days.reduce((a,d)=>a+d.stops.filter(x=>!hasStreet(x)).length,0);
+    if(noStreet)t+=' Bei '+noStreet+(noStreet===1?' Einsatzort':' Einsatzorten')+' fehlt die Straße – bitte prüfen (rot markiert).';
     if(changes)t+=' Diese Woche war bereits gespeichert. '+(changes.length?'Änderungen im Dienstplan: '+changes.join('; ')+'.':'Der Dienstplan ist unverändert.')+' Mit „Kilometer berechnen“ wird die gespeicherte Woche aktualisiert.';
     msg(t);
   }catch(err){msg('PDF konnte nicht gelesen werden: '+err.message,true)}
@@ -227,6 +234,7 @@ async function geo(a){
   const c=store.get('geo',{});if(c[a])return c[a];
   await sleep(1100);
   const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=de&q='+encodeURIComponent(a));
+  if(!r.ok)throw new Error('Adresssuche fehlgeschlagen ('+r.status+'). Bitte später erneut versuchen.');
   const j=await r.json();
   if(!j.length)throw new Error('Adresse nicht gefunden: '+a);
   const v=[+j[0].lon,+j[0].lat],c2=store.get('geo',{});c2[a]=v;store.set('geo',c2);return v;
@@ -236,6 +244,7 @@ async function leg(a,b){
   const k=a+' > '+b,c=store.get('leg',{});if(c[k]!=null)return c[k];
   const p=await geo(a),q=await geo(b);
   const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${p};${q}?overview=false`);
+  if(!r.ok)throw new Error('Routenberechnung fehlgeschlagen ('+r.status+'). Bitte später erneut versuchen.');
   const j=await r.json();
   if(!j.routes)throw new Error('Keine Route gefunden: '+k);
   const km=j.routes[0].distance/1000,c2=store.get('leg',{});c2[k]=km;store.set('leg',c2);return km;
@@ -258,7 +267,7 @@ function mondayKey(iso){
   const d=new Date(iso+'T00:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
-function saveWeek(key,entry){hist[key]=entry;store.set('hist',hist);renderHist()}
+function saveWeek(key,entry){hist[key]=entry;const ok=store.set('hist',hist);renderHist();return ok}
 function drawChart(year,per){
   const NS='http://www.w3.org/2000/svg',W=600,H=280,L=48,B=30,T=20,ph=H-B-T,bw=(W-L-10)/12;
   const vals=MON.map((_,i)=>(per[year+'-'+String(i+1).padStart(2,'0')]||{km:0}).km);
@@ -280,6 +289,7 @@ function drawChart(year,per){
   return svg;
 }
 function renderHist(){
+  renderBackupInfo();
   const keys=Object.keys(hist).sort().reverse(),per={};
   keys.forEach(k=>hist[k].days.forEach(d=>{
     const m=d.iso.slice(0,7),o=per[m]=per[m]||{km:0,days:[]};
@@ -423,8 +433,9 @@ function makeMonthPdf(label,month){
   row('Monatssumme',fmt(month.km)+' km',longDaysLabel(month.n8),true);
   return doc.output('blob');
 }
-async function sharePdf(blob,name){
-  const file=new File([blob],name,{type:'application/pdf'});
+async function sharePdf(blob,name){return shareFile(blob,name,'application/pdf')}
+async function shareFile(blob,name,type){
+  const file=new File([blob],name,{type});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
     try{await navigator.share({files:[file],title:name});return}catch(e){if(e.name==='AbortError')return}
   }
@@ -461,11 +472,58 @@ $('calc').addEventListener('click',async()=>{
     const f=act[0].label.slice(3),l=act[act.length-1].label.slice(3);
     lastReport={title:'Wochenreport Kilometer: '+f+' bis '+l,name:'Wochenreport-km-'+f.split('.').reverse().join('-')+'.pdf',st,en,rows};
     showReport();
-    saveWeek(mondayKey(act[0].iso),{label:f+' bis '+l,total,days:recs,plan:act.map(d=>({label:d.label,iso:d.iso,gt8:!!d.gt8,stops:d.stops.filter(Boolean),orig:(d.orig||[]).slice()}))});
-    msg('Fertig: '+fmt(total)+' km insgesamt. Die Woche wurde im Verlauf gespeichert.');
+    const saved=saveWeek(mondayKey(act[0].iso),{label:f+' bis '+l,total,days:recs,plan:act.map(d=>({label:d.label,iso:d.iso,gt8:!!d.gt8,stops:d.stops.filter(Boolean),orig:(d.orig||[]).slice()}))});
+    if(saved)msg('Fertig: '+fmt(total)+' km insgesamt. Die Woche wurde im Verlauf gespeichert.');
+    else msg('Fertig: '+fmt(total)+' km insgesamt. Die Woche konnte aber nicht gespeichert werden – bitte Sicherung exportieren.',true);
   }catch(err){msg(err.message,true)}
   $('calc').disabled=false;
 });
+const BACKUP_APP='dienstplan-kilometer';
+function renderBackupInfo(){
+  const last=store.get('lastBackup',null),n=Object.keys(hist).length;
+  $('backup-info').textContent=(last?'Letzte Sicherung: '+new Date(last).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'}):'Noch keine Sicherung exportiert.')
+    +' Gespeichert: '+weeksLabel(n)+'.';
+}
+$('backup-export').addEventListener('click',async()=>{
+  const status=$('backup-status');status.className='note';status.textContent='';
+  const data={app:BACKUP_APP,version:1,exported:new Date().toISOString(),
+    start:store.get('start',''),end:store.get('end',''),book,hist,geo:store.get('geo',{}),leg:store.get('leg',{})};
+  const day=data.exported.slice(0,10);
+  try{
+    await shareFile(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}),'Dienstplan-Kilometer-Sicherung-'+day+'.json','application/json');
+    store.set('lastBackup',data.exported);renderBackupInfo();
+    status.textContent='Sicherung erstellt.';
+  }catch(e){status.className='note err';status.textContent='Sicherung fehlgeschlagen: '+e.message}
+});
+$('backup-import').addEventListener('click',()=>$('backup-file').click());
+const weeksLabel=n=>n+(n===1?' Woche':' Wochen');
+const isObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+function validWeek(w){
+  return isObj(w)&&typeof w.label==='string'&&typeof w.total==='number'&&Array.isArray(w.days)
+    &&w.days.every(d=>isObj(d)&&/^\d{4}-\d\d-\d\d$/.test(d.iso)&&typeof d.km==='number');
+}
+$('backup-file').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const status=$('backup-status');status.className='note';
+  try{
+    let data;
+    try{data=JSON.parse(await f.text())}catch(_){throw new Error('Die Datei ist keine gültige Sicherung.')}
+    if(!isObj(data)||data.app!==BACKUP_APP||!isObj(data.hist))throw new Error('Die Datei ist keine Sicherung von Dienstplan-Kilometer.');
+    const weeks=Object.entries(data.hist).filter(([k,w])=>/^\d{4}-\d\d-\d\d$/.test(k)&&validWeek(w));
+    const replaced=weeks.filter(([k])=>hist[k]).length;
+    if(!confirm(weeksLabel(weeks.length)+' aus der Sicherung übernehmen?'+(replaced?' '+replaced+' davon ersetzen bereits gespeicherte Wochen.':'')))return;
+    weeks.forEach(([k,w])=>{hist[k]=w});
+    if(Array.isArray(data.book))data.book.filter(a=>typeof a==='string'&&a.trim()).forEach(a=>{if(!book.includes(a))book.push(a)});
+    book.sort((x,y)=>x.localeCompare(y,'de'));
+    for(const key of ['geo','leg'])if(isObj(data[key]))store.set(key,{...data[key],...store.get(key,{})});
+    for(const key of ['start','end'])if(!$(key).value.trim()&&typeof data[key]==='string'){$(key).value=data[key];store.set(key,data[key])}
+    const ok=store.set('hist',hist)&&store.set('book',book);
+    renderBook();renderHist();renderBackupInfo();
+    if(!ok)throw new Error('Die Daten konnten nicht vollständig gespeichert werden.');
+    status.textContent=weeksLabel(weeks.length)+' importiert.';
+  }catch(err){status.className='note err';status.textContent='Import fehlgeschlagen: '+err.message}
+});
+
 renderHist();
 if ('serviceWorker' in navigator) {
   const showOfflineStatus = () => {
