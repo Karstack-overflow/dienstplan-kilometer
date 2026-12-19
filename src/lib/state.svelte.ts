@@ -6,14 +6,17 @@ import { hasStreet, parse } from './parser';
 import { calculate, mergeWithSaved } from './week';
 import { DEFAULT_SETTINGS, type History, type PlanDay, type Settings } from './types';
 import { mondayKey, plural } from './format';
+import { DEFAULT_CAR, type Car } from './carcost';
 
-export type Tab = 'woche' | 'verlauf' | 'einstellungen';
+export type Tab = 'woche' | 'verlauf' | 'auto' | 'einstellungen';
 
 export const app = $state({
   ready: false,
   tab: 'woche' as Tab,
   settings: { ...DEFAULT_SETTINGS } as Settings,
   book: [] as string[],
+  /** Angaben für die Autokosten. */
+  car: { ...DEFAULT_CAR } as Car,
   weeks: {} as History,
   lastBackup: null as string | null,
   storageError: '',
@@ -22,6 +25,8 @@ export const app = $state({
   /** Start- und Endadresse für den Plan, der gerade bearbeitet wird. */
   planStart: '',
   planEnd: '',
+  /** Diese Woche endet wieder an der Startadresse. */
+  planRoundTrip: true,
   /** Schlüssel der Woche, deren Bericht gerade angezeigt wird. */
   reportKey: null as string | null,
   msg: { text: 'Das PDF wird nur auf deinem Gerät gelesen.', err: false },
@@ -53,6 +58,7 @@ export async function init() {
     app.book = d.book;
     app.weeks = d.weeks;
     app.lastBackup = d.lastBackup;
+    app.car = d.car;
   } catch (e) {
     app.storageError = 'Der Speicher dieses Browsers ist nicht verfügbar (' + (e as Error).message + '). Daten werden nicht gespeichert.';
   }
@@ -61,6 +67,13 @@ export async function init() {
 }
 
 export const saveSettings = () => persist(() => db.kvSet('settings', plain(app.settings)));
+
+let carTimer: ReturnType<typeof setTimeout> | undefined;
+/** Speichert die Autokosten kurz nach der letzten Eingabe. */
+export function saveCar() {
+  clearTimeout(carTimer);
+  carTimer = setTimeout(() => persist(() => db.kvSet('car', plain(app.car))), 300);
+}
 
 export function addToBook(...addrs: string[]) {
   let changed = false;
@@ -94,8 +107,7 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
       return say(`Das PDF gehört zu einer anderen Woche (${nd[0].label.slice(3)}). Bitte das PDF für ${app.weeks[expectKey]?.label} wählen.`, true);
     const changes = mergeWithSaved(nd, app.weeks[key]);
     app.days = nd;
-    app.planStart = app.weeks[key]?.start ?? app.settings.start;
-    app.planEnd = app.weeks[key]?.end ?? app.settings.end;
+    setPlanRoute(app.weeks[key]?.start, app.weeks[key]?.end);
     const n = nd.reduce((a, d) => a + d.stops.length, 0);
     let t = `${plural(n, 'Einsatzort', 'Einsatzorte')} an ${plural(nd.filter((d) => d.stops.length).length, 'Tag', 'Tagen')} erkannt.`;
     const noStreet = nd.reduce((a, d) => a + d.stops.filter((x) => !hasStreet(x)).length, 0);
@@ -112,12 +124,18 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
   }
 }
 
+/** Start und Ende für den Plan: aus der gespeicherten Woche, sonst aus den Einstellungen. */
+export function setPlanRoute(start = app.settings.start, end = app.settings.end) {
+  app.planStart = start;
+  app.planEnd = end;
+  app.planRoundTrip = !end.trim() || end.trim() === start.trim();
+}
+
 export function openWeek(key: string) {
   const w = app.weeks[key];
   if (!w?.plan) return;
   app.days = w.plan.map((d) => ({ ...d, stops: d.stops.slice(), orig: (d.orig ?? []).slice() }));
-  app.planStart = w.start ?? app.settings.start;
-  app.planEnd = w.end ?? app.settings.end;
+  setPlanRoute(w.start, w.end);
   app.reportKey = null;
   app.tab = 'woche';
   say(`Woche ${w.label} geöffnet. Änderungen vornehmen und „Kilometer berechnen“ tippen, um sie zu speichern.`);
@@ -130,12 +148,13 @@ export function showReport(key: string) {
 
 export async function calc() {
   const start = app.planStart.trim() || app.settings.start.trim();
-  const end = app.planEnd.trim() || app.settings.end.trim();
-  if (!start || !end) return say('Bitte Start- und Endadresse für diese Woche eintragen.', true);
+  const end = app.planRoundTrip ? start : app.planEnd.trim() || app.settings.end.trim();
+  if (!start || !end) return say('Bitte die Start- und Endadresse für diese Woche eintragen.', true);
   // Beim ersten Mal die Adressen auch als Standard übernehmen.
-  if (!app.settings.start.trim() && !app.settings.end.trim()) {
+  if (!app.settings.start.trim()) {
     app.settings.start = start;
     app.settings.end = end;
+    app.settings.roundTrip = start === end;
     saveSettings();
   }
   app.busy = true;
@@ -162,7 +181,7 @@ export async function removeWeek(key: string) {
 
 export async function exportBackup(): Promise<{ blob: Blob; name: string; done: () => Promise<void> }> {
   const [geo, leg] = await Promise.all([db.loadGeo(), db.loadLegs()]);
-  const b = makeBackup({ settings: plain(app.settings), book: plain(app.book), hist: plain(app.weeks), geo, leg });
+  const b = makeBackup({ settings: plain(app.settings), book: plain(app.book), hist: plain(app.weeks), geo, leg, car: plain(app.car) });
   return {
     blob: new Blob([JSON.stringify(b)], { type: 'application/json' }),
     name: `Dienstplan-Kilometer-Sicherung-${b.exported.slice(0, 10)}.json`,
@@ -184,13 +203,18 @@ export async function importBackup(text: string, confirm: (weeks: number, replac
   if (!app.settings.start && !app.settings.end) {
     app.settings.start = b.settings.start;
     app.settings.end = b.settings.end;
+    app.settings.roundTrip = b.settings.roundTrip;
   }
+  // Autokosten nur übernehmen, solange hier noch nichts eingetragen ist.
+  const carUnset = JSON.stringify(plain(app.car)) === JSON.stringify(DEFAULT_CAR);
+  if (b.car && carUnset) app.car = b.car;
   const [geo, legs] = await Promise.all([db.loadGeo(), db.loadLegs()]);
   const ok = await persist(async () => {
     await db.saveWeeks(b.hist);
     await db.mergeGeo(Object.fromEntries(Object.entries(b.geo).filter(([k]) => !geo[k])));
     await db.mergeLegs(Object.fromEntries(Object.entries(b.leg).filter(([k]) => !legs[k])));
     await db.kvSet('settings', plain(app.settings));
+    if (b.car && carUnset) await db.kvSet('car', plain(app.car));
   });
   if (!ok) throw new Error('Die Daten konnten nicht vollständig gespeichert werden.');
   return keys.length;

@@ -1,6 +1,7 @@
 // Sicherung als JSON. Liest auch Sicherungen der alten Version (version 1).
-import type { History, Leg, Settings, Week } from './types';
+import { normalizeSettings, type History, type Leg, type Settings, type Week } from './types';
 import { ratesFromSettings } from './rates';
+import { normalizeCar, type Car } from './carcost';
 
 export const BACKUP_APP = 'dienstplan-kilometer';
 
@@ -13,6 +14,8 @@ export interface Backup {
   hist: History;
   geo: Record<string, [number, number]>;
   leg: Record<string, Leg>;
+  /** Angaben für die Autokosten (seit dem Reiter „Auto“). */
+  car?: Car;
 }
 
 export function makeBackup(d: Omit<Backup, 'app' | 'version' | 'exported'>, now = new Date()): Backup {
@@ -47,11 +50,7 @@ export function parseBackup(text: string): Backup {
   for (const [k, w] of Object.entries(data.hist)) if (ISO.test(k) && isValidWeek(w)) hist[k] = w;
 
   const s = isObj(data.settings) ? data.settings : data; // Version 1 hatte start/end auf oberster Ebene.
-  const settings: Settings = {
-    start: typeof s.start === 'string' ? s.start : '',
-    end: typeof s.end === 'string' ? s.end : '',
-    rates: ratesFromSettings(s),
-  };
+  const settings: Settings = normalizeSettings(s, ratesFromSettings(s));
 
   // Wochen ohne eigene Adressen nutzten die Adressen aus den Einstellungen dieser Sicherung.
   for (const w of Object.values(hist)) {
@@ -72,5 +71,6 @@ export function parseBackup(text: string): Backup {
     }
 
   const book = Array.isArray(data.book) ? data.book.filter((a: unknown): a is string => typeof a === 'string' && !!a.trim()) : [];
-  return { app: BACKUP_APP, version: 2, exported: typeof data.exported === 'string' ? data.exported : '', settings, book, hist, geo, leg };
+  const exported = typeof data.exported === 'string' ? data.exported : '';
+  return { app: BACKUP_APP, version: 2, exported, settings, book, hist, geo, leg, ...(isObj(data.car) ? { car: normalizeCar(data.car) } : {}) };
 }

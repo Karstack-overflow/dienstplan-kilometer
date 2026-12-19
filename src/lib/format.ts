@@ -2,6 +2,8 @@ export const MONTHS_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', '
 
 const km1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const eur = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+const dec3 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+const int = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const dec2 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const monthLong = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -10,6 +12,10 @@ export const fmtKm = (n: number) => km1.format(n);
 export const fmtEur = (n: number) => eur.format(n);
 export const fmtEurPlain = (n: number) => dec2.format(n) + ' EUR';
 export const fmtDec2 = (n: number) => dec2.format(n);
+/** Betrag pro Kilometer mit drei Nachkommastellen. */
+export const fmtPerKm = (n: number) => dec3.format(n) + ' €';
+export const fmtPerKmPlain = (n: number) => dec3.format(n) + ' EUR';
+export const fmtInt = (n: number) => int.format(n);
 
 /** 2026-12-07 → 07.12.2026 */
 export const isoToDe = (iso: string) => iso.split('-').reverse().join('.');
