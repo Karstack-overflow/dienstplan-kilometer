@@ -22,6 +22,8 @@ export const app = $state({
   /** Start- und Endadresse für den Plan, der gerade bearbeitet wird. */
   planStart: '',
   planEnd: '',
+  /** Diese Woche endet wieder an der Startadresse. */
+  planRoundTrip: true,
   /** Schlüssel der Woche, deren Bericht gerade angezeigt wird. */
   reportKey: null as string | null,
   msg: { text: 'Das PDF wird nur auf deinem Gerät gelesen.', err: false },
@@ -94,8 +96,7 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
       return say(`Das PDF gehört zu einer anderen Woche (${nd[0].label.slice(3)}). Bitte das PDF für ${app.weeks[expectKey]?.label} wählen.`, true);
     const changes = mergeWithSaved(nd, app.weeks[key]);
     app.days = nd;
-    app.planStart = app.weeks[key]?.start ?? app.settings.start;
-    app.planEnd = app.weeks[key]?.end ?? app.settings.end;
+    setPlanRoute(app.weeks[key]?.start, app.weeks[key]?.end);
     const n = nd.reduce((a, d) => a + d.stops.length, 0);
     let t = `${plural(n, 'Einsatzort', 'Einsatzorte')} an ${plural(nd.filter((d) => d.stops.length).length, 'Tag', 'Tagen')} erkannt.`;
     const noStreet = nd.reduce((a, d) => a + d.stops.filter((x) => !hasStreet(x)).length, 0);
@@ -112,12 +113,18 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
   }
 }
 
+/** Start und Ende für den Plan: aus der gespeicherten Woche, sonst aus den Einstellungen. */
+export function setPlanRoute(start = app.settings.start, end = app.settings.end) {
+  app.planStart = start;
+  app.planEnd = end;
+  app.planRoundTrip = !end.trim() || end.trim() === start.trim();
+}
+
 export function openWeek(key: string) {
   const w = app.weeks[key];
   if (!w?.plan) return;
   app.days = w.plan.map((d) => ({ ...d, stops: d.stops.slice(), orig: (d.orig ?? []).slice() }));
-  app.planStart = w.start ?? app.settings.start;
-  app.planEnd = w.end ?? app.settings.end;
+  setPlanRoute(w.start, w.end);
   app.reportKey = null;
   app.tab = 'woche';
   say(`Woche ${w.label} geöffnet. Änderungen vornehmen und „Kilometer berechnen“ tippen, um sie zu speichern.`);
@@ -130,12 +137,13 @@ export function showReport(key: string) {
 
 export async function calc() {
   const start = app.planStart.trim() || app.settings.start.trim();
-  const end = app.planEnd.trim() || app.settings.end.trim();
-  if (!start || !end) return say('Bitte Start- und Endadresse für diese Woche eintragen.', true);
+  const end = app.planRoundTrip ? start : app.planEnd.trim() || app.settings.end.trim();
+  if (!start || !end) return say('Bitte die Start- und Endadresse für diese Woche eintragen.', true);
   // Beim ersten Mal die Adressen auch als Standard übernehmen.
-  if (!app.settings.start.trim() && !app.settings.end.trim()) {
+  if (!app.settings.start.trim()) {
     app.settings.start = start;
     app.settings.end = end;
+    app.settings.roundTrip = start === end;
     saveSettings();
   }
   app.busy = true;
@@ -184,6 +192,7 @@ export async function importBackup(text: string, confirm: (weeks: number, replac
   if (!app.settings.start && !app.settings.end) {
     app.settings.start = b.settings.start;
     app.settings.end = b.settings.end;
+    app.settings.roundTrip = b.settings.roundTrip;
   }
   const [geo, legs] = await Promise.all([db.loadGeo(), db.loadLegs()]);
   const ok = await persist(async () => {

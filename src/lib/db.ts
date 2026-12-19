@@ -1,6 +1,6 @@
 // Speicherung in IndexedDB. Beim ersten Start werden die Daten der alten Version aus localStorage übernommen.
 import { openDB, type IDBPDatabase } from 'idb';
-import { DEFAULT_SETTINGS, type History, type Leg, type Settings, type Week } from './types';
+import { DEFAULT_SETTINGS, normalizeSettings, type History, type Leg, type Settings, type Week } from './types';
 import type { RouteCache } from './routing';
 import { ratesFromSettings } from './rates';
 
@@ -76,7 +76,7 @@ export async function loadAll(): Promise<Loaded> {
   // Ältere Einstellungen hatten nur einen festen Satz (kmRate, mealAllowance).
   const s = settings ?? DEFAULT_SETTINGS;
   return {
-    settings: { start: s.start ?? '', end: s.end ?? '', rates: ratesFromSettings(s) },
+    settings: normalizeSettings(s, ratesFromSettings(s)),
     book: book ?? [],
     weeks,
     lastBackup: lastBackup ?? null,
@@ -114,7 +114,7 @@ export async function migrateFromLocalStorage(ls: Storage | undefined = globalTh
   const geo = read<Record<string, [number, number]>>('geo');
   const legs = read<Record<string, number>>('leg');
   const book = read<string[]>('book');
-  const settings: Settings = { ...structuredClone(DEFAULT_SETTINGS), start: read<string>('start') ?? '', end: read<string>('end') ?? '' };
+  const settings: Settings = normalizeSettings({ start: read<string>('start') ?? '', end: read<string>('end') ?? '' }, structuredClone(DEFAULT_SETTINGS.rates));
 
   if (hist) await saveWeeks(hist);
   if (geo) await mergeGeo(geo);
