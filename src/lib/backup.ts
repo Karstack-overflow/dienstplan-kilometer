@@ -54,6 +54,12 @@ export function parseBackup(text: string): Backup {
     mealAllowance: num(s.mealAllowance, DEFAULT_SETTINGS.mealAllowance),
   };
 
+  // Wochen ohne eigene Adressen nutzten die Adressen aus den Einstellungen dieser Sicherung.
+  for (const w of Object.values(hist)) {
+    if (w.start === undefined && settings.start) w.start = settings.start;
+    if (w.end === undefined && settings.end) w.end = settings.end;
+  }
+
   const geo: Record<string, [number, number]> = {};
   if (isObj(data.geo))
     for (const [k, v] of Object.entries(data.geo))

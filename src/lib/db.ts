@@ -65,6 +65,7 @@ export interface Loaded {
 
 export async function loadAll(): Promise<Loaded> {
   await migrateFromLocalStorage();
+  await stampWeekAddresses();
   const [settings, book, weeks, lastBackup] = await Promise.all([
     kvGet<Settings>('settings'),
     kvGet<string[]>('book'),
@@ -72,6 +73,22 @@ export async function loadAll(): Promise<Loaded> {
     kvGet<string>('lastBackup'),
   ]);
   return { settings: { ...DEFAULT_SETTINGS, ...settings }, book: book ?? [], weeks, lastBackup: lastBackup ?? null };
+}
+
+/**
+ * Ältere Wochen haben keine eigene Start- und Endadresse und nutzten die aus den Einstellungen.
+ * Einmalig die aktuellen Adressen eintragen, damit sie sich bei einem Umzug nicht mitändern.
+ */
+export async function stampWeekAddresses() {
+  if (await kvGet('stamped')) return;
+  const s = await kvGet<Settings>('settings');
+  if (!s?.start && !s?.end) return; // Noch keine Adressen – beim nächsten Start erneut versuchen.
+  const weeks = await loadWeeks();
+  const changed = Object.entries(weeks)
+    .filter(([, w]) => w.start === undefined || w.end === undefined)
+    .map(([k, w]): [string, Week] => [k, { ...w, start: w.start ?? s.start, end: w.end ?? s.end }]);
+  if (changed.length) await putMany('weeks', changed);
+  await kvSet('stamped', new Date().toISOString());
 }
 
 /** Übernimmt einmalig die Daten der alten Version. localStorage bleibt als Rückfall unverändert. */

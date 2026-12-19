@@ -10,6 +10,14 @@
     const inputs = document.querySelectorAll<HTMLInputElement>(`[data-day="${di}"] input[type=text]`);
     inputs[inputs.length - 1]?.focus();
   }
+  const custom = $derived(
+    (!!app.planStart.trim() && app.planStart.trim() !== app.settings.start.trim()) ||
+      (!!app.planEnd.trim() && app.planEnd.trim() !== app.settings.end.trim()),
+  );
+  function useDefault() {
+    app.planStart = app.settings.start;
+    app.planEnd = app.settings.end;
+  }
   const missing = $derived(app.days.reduce((n, d) => n + d.stops.filter((s) => s.trim() && !hasStreet(s)).length, 0));
 </script>
 
@@ -21,6 +29,23 @@
   <datalist id="book">
     {#each app.book as a (a)}<option value={a}></option>{/each}
   </datalist>
+
+  <div class={['route', { custom }]}>
+    <div>
+      <label for="plan-start">Start dieser Woche</label>
+      <input id="plan-start" type="text" list="book" placeholder={app.settings.start || 'Straße Nr., PLZ Ort'} bind:value={app.planStart} />
+    </div>
+    <div>
+      <label for="plan-end">Ende dieser Woche</label>
+      <input id="plan-end" type="text" list="book" placeholder={app.settings.end || 'Straße Nr., PLZ Ort'} bind:value={app.planEnd} />
+    </div>
+    {#if custom}
+      <p class="note">Weicht von den Einstellungen ab und gilt nur für diese Woche.
+        {#if app.settings.start || app.settings.end}<button class="ghost" onclick={useDefault}>Standard übernehmen</button>{/if}</p>
+    {:else if !app.settings.start && !app.settings.end}
+      <p class="note">Wird nach der Berechnung auch als Standard in den Einstellungen gespeichert.</p>
+    {/if}
+  </div>
 
   {#each app.days as d, di (d.iso)}
     <div class="day" data-day={di}>
@@ -51,6 +76,11 @@
 </section>
 
 <style>
+  .route { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin: 4px 0 14px; padding: 4px 12px 10px; border-radius: 10px; background: var(--bg); }
+  .route label { margin-top: 6px; }
+  .route .note { grid-column: 1 / -1; margin: 8px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+  @media (max-width: 560px) { .route { grid-template-columns: 1fr; } }
+  .route.custom { background: #fff8e8; outline: 1px solid #f0d9a8; }
   .day { border-top: 1px solid var(--line); padding: 12px 0 6px; }
   .dh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
   .dh h3 { flex: 1 1 auto; }
