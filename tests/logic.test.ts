@@ -1,0 +1,144 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, test } from 'vitest';
+import { makeBackup, parseBackup } from '../src/lib/backup';
+import { toCsv } from '../src/lib/csv';
+import { mondayKey } from '../src/lib/format';
+import { decodePolyline, leg, type RouteCache } from '../src/lib/routing';
+import { allDays, byMonth, totals } from '../src/lib/stats';
+import { DEFAULT_SETTINGS, type History, type Leg } from '../src/lib/types';
+import { calculate, mergeWithSaved } from '../src/lib/week';
+import * as db from '../src/lib/db';
+
+const S = { ...DEFAULT_SETTINGS, start: 'Home 1, 12345 Berlin', end: 'Home 1, 12345 Berlin' };
+
+const hist: History = {
+  '2026-11-30': {
+    label: '30.11.2026 bis 01.12.2026',
+    total: 30,
+    days: [
+      { iso: '2026-11-30', label: 'Mo 30.11.2026', km: 10, gt8: true },
+      { iso: '2026-12-01', label: 'Di 01.12.2026', km: 20, gt8: false },
+    ],
+    plan: [{ iso: '2026-11-30', label: 'Mo 30.11.2026', gt8: true, stops: ['Lindenweg 7, 12345 Berlin'] }],
+  },
+};
+
+describe('Auswertung', () => {
+  test('Kilometergeld und Verpflegung pro Monat', () => {
+    const rows = allDays(hist, S);
+    expect(rows.map((r) => [r.iso, r.kmMoney, r.meal])).toEqual([['2026-11-30', 3, 14], ['2026-12-01', 6, 0]]);
+    expect(rows[0].route).toEqual([S.start, 'Lindenweg 7, 12345 Berlin', S.end]);
+    const m = byMonth(rows);
+    expect(Object.keys(m)).toEqual(['2026-11', '2026-12']);
+    expect(totals(rows)).toEqual({ km: 30, days: 2, long: 1, kmMoney: 9, meal: 14, sum: 23 });
+  });
+  test('Montag als Wochenschlüssel', () => {
+    expect(mondayKey('2026-12-06')).toBe('2026-11-30');
+    expect(mondayKey('2026-11-30')).toBe('2026-11-30');
+  });
+});
+
+describe('CSV', () => {
+  test('Semikolon, Dezimalkomma, BOM, Anführungszeichen', () => {
+    const csv = toCsv(allDays(hist, S));
+    expect(csv.startsWith('\ufeffDatum;Wochentag;Kilometer')).toBe(true);
+    const lines = csv.trim().split('\r\n');
+    expect(lines[1]).toBe('30.11.2026;Mo;10,00;ja;3,00;14,00;17,00;"Home 1, 12345 Berlin → Lindenweg 7, 12345 Berlin → Home 1, 12345 Berlin"'.replace(/"/g, ''));
+    expect(lines[2]).toBe('01.12.2026;Di;20,00;nein;6,00;0,00;6,00;');
+  });
+});
+
+describe('Sicherung', () => {
+  test('Version 1 der alten App wird gelesen', () => {
+    const b = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', version: 1, start: 'A', end: 'B', book: ['X', 3], hist, geo: { X: [1, 2] }, leg: { 'A > B': 5 } }));
+    expect(b.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'A', end: 'B' });
+    expect(b.book).toEqual(['X']);
+    expect(b.leg).toEqual({ 'A > B': { km: 5 } });
+    expect(Object.keys(b.hist)).toEqual(['2026-11-30']);
+  });
+  test('aktuelle Version hin und zurück', () => {
+    const b = makeBackup({ settings: { ...S, kmRate: 0.38 }, book: [], hist, geo: {}, leg: { k: { km: 1, line: 'abc' } } });
+    expect(parseBackup(JSON.stringify(b))).toEqual(b);
+  });
+  test('ungültige Dateien und Wochen', () => {
+    expect(() => parseBackup('kein json')).toThrow(/keine gültige/);
+    expect(() => parseBackup('{"app":"andere"}')).toThrow(/keine Sicherung/);
+    const b = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', hist: { '2026-01-05': { label: 'x' }, kaputt: hist['2026-11-30'] } }));
+    expect(b.hist).toEqual({});
+  });
+});
+
+describe('Routing', () => {
+  test('Polyline wird entschlüsselt', () => {
+    expect(decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@')).toEqual([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
+  });
+  test('Strecke aus dem Netz, danach aus dem Cache', async () => {
+    const legs = new Map<string, Leg>();
+    const geo = new Map<string, [number, number]>([['A', [13, 52]], ['B', [13.1, 52.1]]]);
+    const cache: RouteCache = {
+      getGeo: async (a) => geo.get(a), setGeo: async (a, v) => void geo.set(a, v),
+      getLeg: async (k) => legs.get(k), setLeg: async (k, v) => void legs.set(k, v),
+    };
+    let calls = 0;
+    const fetcher = (async () => { calls++; return new Response(JSON.stringify({ routes: [{ distance: 12345, geometry: 'abc' }] })); }) as typeof fetch;
+    expect(await leg('A', 'B', cache, true, fetcher)).toEqual({ km: 12.345, line: 'abc' });
+    expect(await leg('A', 'B', cache, true, fetcher)).toEqual({ km: 12.345, line: 'abc' });
+    expect(calls).toBe(1);
+    // Alte Einträge ohne Linie: Linie wird nachgeladen, Kilometer bleiben.
+    legs.set('A > B', { km: 11 });
+    expect(await leg('A', 'B', cache, true, fetcher)).toEqual({ km: 11, line: 'abc' });
+    const bad = (async () => new Response('', { status: 429 })) as typeof fetch;
+    legs.clear();
+    await expect(leg('A', 'B', cache, false, bad)).rejects.toThrow(/429/);
+  });
+});
+
+describe('Woche', () => {
+  test('Abgleich mit gespeicherter Woche', () => {
+    const saved = { ...hist['2026-11-30'], plan: [{ iso: '2026-11-30', label: 'Mo 30.11.2026', gt8: true, stops: ['Korrigiert 1, 12345 Berlin'], orig: ['12345 Berlin'] }] };
+    const same = [{ iso: '2026-11-30', label: 'Mo 30.11.2026', gt8: false, stops: ['12345 Berlin'] }];
+    expect(mergeWithSaved(same, saved)).toEqual([]);
+    expect(same[0].stops).toEqual(['Korrigiert 1, 12345 Berlin']);
+    expect(same[0].gt8).toBe(true);
+    const changed = [{ iso: '2026-11-30', label: 'Mo 30.11.2026', gt8: false, stops: ['A', 'B'] }, { iso: '2026-12-01', label: 'Di 01.12.2026', gt8: false, stops: ['C'] }];
+    expect(mergeWithSaved(changed, saved)).toEqual(['Mo 30.11.2026: geändert (1 → 2 Einsatzorte)', 'Di 01.12.2026: neu']);
+    expect(mergeWithSaved(same, undefined)).toBeNull();
+  });
+  test('Berechnung mit Cache', async () => {
+    const legs = new Map<string, Leg>([['H > A', { km: 5, line: '' }], ['A > H', { km: 6, line: '' }]]);
+    const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async (k) => legs.get(k), setLeg: async () => {} };
+    const { key, week } = await calculate(
+      [{ iso: '2026-12-02', label: 'Mi 02.12.2026', gt8: true, stops: ['A', 'A', ' '] }, { iso: '2026-12-03', label: 'Do 03.12.2026', gt8: false, stops: [] }],
+      'H', 'H', cache,
+    );
+    expect(key).toBe('2026-11-30');
+    expect(week.total).toBe(11);
+    expect(week.days).toEqual([{ iso: '2026-12-02', label: 'Mi 02.12.2026', km: 11, gt8: true }]);
+    expect(week.plan?.[0].stops).toEqual(['A', 'A']);
+  });
+});
+
+describe('Speicher', () => {
+  beforeEach(async () => {
+    await db._reset();
+    indexedDB.deleteDatabase('dienstplan-kilometer');
+  });
+  test('Daten der alten Version werden aus localStorage übernommen', async () => {
+    const data: Record<string, string> = {
+      start: JSON.stringify('Home 1'), end: JSON.stringify('Home 2'), book: JSON.stringify(['X']),
+      hist: JSON.stringify(hist), geo: JSON.stringify({ X: [1, 2] }), leg: JSON.stringify({ 'A > B': 7 }),
+    };
+    const ls = { getItem: (k: string) => data[k] ?? null } as Storage;
+    await db.migrateFromLocalStorage(ls);
+    const all = await db.loadAll();
+    expect(all.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'Home 1', end: 'Home 2' });
+    expect(all.book).toEqual(['X']);
+    expect(all.weeks).toEqual(hist);
+    expect(await db.loadLegs()).toEqual({ 'A > B': { km: 7 } });
+    // Zweiter Start: keine erneute Übernahme.
+    data.hist = JSON.stringify({});
+    await db.saveWeek('2026-12-07', { ...hist['2026-11-30'], label: 'neu' });
+    await db.migrateFromLocalStorage(ls);
+    expect(Object.keys((await db.loadAll()).weeks)).toEqual(['2026-11-30', '2026-12-07']);
+  });
+});
