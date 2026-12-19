@@ -1,7 +1,8 @@
-// PDF-Berichte: Woche, Monat und Jahr. Standardschrift Helvetica, daher „EUR“ statt „€“ und „–“ statt Pfeilen.
+// PDF-Berichte: Woche, Monat, Jahr und Autokosten. Standardschrift Helvetica, daher „EUR“ statt „€“ und „–“ statt Pfeilen.
 import { jsPDF } from 'jspdf';
 import { autoTable, type UserOptions } from 'jspdf-autotable';
-import { fmtEurPlain, fmtKm, isoToDe, longDaysLabel, monthName, MONTHS_SHORT, shortAddr } from './format';
+import { fmtDec2, fmtEurPlain, fmtInt, fmtKm, fmtPerKmPlain, isoToDe, longDaysLabel, monthName, MONTHS_SHORT, shortAddr } from './format';
+import { costRows, perKm, type Car, type CarCost } from './carcost';
 import type { ReportRow, Settings } from './types';
 import { byMonth, totals, type DayRow } from './stats';
 import { periodsFor } from './rates';
@@ -167,5 +168,72 @@ export function yearPdf(year: string, rows: DayRow[], s: Settings): Blob {
   );
   doc.setTextColor(0);
   footer(doc, s, rows);
+  return doc.output('blob');
+}
+
+/** Autokosten pro Kilometer mit Aufteilung auf dienstliche und private Fahrten. */
+export function carPdf(car: Car, c: CarCost, year: string, source: string): Blob {
+  const doc = newDoc('Autokosten pro Kilometer', `${car.name || 'Auto'} · ${year}`);
+  const eur = fmtEurPlain;
+  autoTable(doc, {
+    ...tableBase(34),
+    head: [['Kennzahl', '']],
+    body: [
+      ['Vollkosten pro km', fmtPerKmPlain(perKm(c, c.total))],
+      ['Fixkosten pro km', fmtPerKmPlain(perKm(c, c.fixed))],
+      ['Variable Kosten pro km', fmtPerKmPlain(perKm(c, c.variable))],
+      ['Kosten pro Jahr', eur(c.total)],
+      ['Gefahrene km pro Jahr', `${fmtInt(c.km)} km (dienstlich ${fmtInt(c.kmBusiness)}, privat ${fmtInt(c.kmPrivate)})`],
+      ['Kosten der Dienstfahrten', eur(c.businessCost)],
+      ['Erstattung dienstlich', eur(c.refund)],
+    ],
+    foot: [['Ergebnis (Erstattung minus Kosten)', (c.result > 0 ? '+' : '') + eur(c.result)]],
+    columnStyles: { 1: { halign: 'right' } },
+  });
+  const rows = costRows(c);
+  autoTable(doc, {
+    ...tableBase(lastY(doc) + 8),
+    head: [['Kostenart', 'EUR/Jahr', 'EUR/km', 'Dienstlich', 'Privat']],
+    body: rows.map((r) => [r.label, eur(r.amount), fmtPerKmPlain(perKm(c, r.amount)), eur(r.amount * c.share), eur(r.amount * (1 - c.share))]),
+    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+    didParseCell: (d) => {
+      alignAll(d);
+      if (d.section === 'body' && rows[d.row.index].sum) {
+        d.cell.styles.fontStyle = 'bold';
+        d.cell.styles.fillColor = SUB;
+      }
+    },
+  });
+  autoTable(doc, {
+    ...tableBase(lastY(doc) + 8),
+    tableWidth: 110,
+    head: [['Angaben', '']],
+    body: [
+      ['Dienstliche km', source],
+      ['Privat gefahren', fmtInt(car.kmPrivate) + ' km/Jahr'],
+      ['Kaufpreis', eur(car.price)],
+      ['Restwert nach Nutzung', eur(car.residual)],
+      ['Nutzungsdauer', fmtDec2(car.years).replace(/,00$/, '') + ' Jahre'],
+      ['Versicherung', eur(car.insurance) + ' / Jahr'],
+      ['Kfz-Steuer', eur(car.tax) + ' / Jahr'],
+      ['Verbrauch', fmtDec2(car.consumption) + ' l / 100 km'],
+      ['Spritpreis', fmtDec2(car.fuelPrice) + ' EUR/l'],
+      ['Wartung & Reparatur', eur(car.maintenance) + ' / Jahr'],
+    ],
+    columnStyles: { 1: { halign: 'right' } },
+  });
+  doc.setFontSize(8.5);
+  doc.setTextColor(93, 107, 112);
+  doc.text(
+    doc.splitTextToSize(
+      'Variable Kosten werden nach gefahrenen km, Fixkosten nach dem km-Anteil auf dienstlich und privat verteilt. ' +
+        'Die steuerliche Behandlung bitte bei Bedarf separat prüfen. ' +
+        `Erstellt am ${new Date().toLocaleDateString('de-DE')}.`,
+      180,
+    ),
+    15,
+    lastY(doc) + 8,
+  );
+  doc.setTextColor(0);
   return doc.output('blob');
 }

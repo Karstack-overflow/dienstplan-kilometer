@@ -11,6 +11,7 @@ Liest einen Dienstplan als PDF ein, berechnet die gefahrenen Kilometer pro Tag u
 - **Verlauf** mit Jahresdiagramm, Monatsübersicht und Beträgen.
 - **Export:** Wochen-, Monats- und Jahresbericht als PDF, alle Fahrten eines Jahres als CSV für Excel oder Numbers.
 - **Pauschalen mit Gültigkeitszeitraum** (voreingestellt 0,30 € je km und 14 € je Tag über 8 Std). Ändern sich die Sätze, legst du einen neuen Zeitraum „ab“ an; jeder Fahrtag wird mit dem Satz seines Datums berechnet.
+- **Autokosten pro km** (Reiter **Auto**): Abschreibung, Versicherung, Steuer, Sprit und Wartung ergeben Vollkosten, Fix- und variable Kosten pro km. Die dienstlichen Kilometer kommen aus dem Verlauf (aufs Jahr hochgerechnet oder nur die erfassten) oder aus einer eigenen Angabe. Die Erstattung nutzt die Pauschalen der jeweiligen Tage. Das Ergebnis zeigt, ob die Erstattung die Kosten der Dienstfahrten deckt. Dazu gibt es Diagramme, eine Tabelle und einen PDF-Export.
 - **Datensicherung** als JSON-Datei, Import führt Daten zusammen.
 
 ## Bedienung
@@ -18,6 +19,7 @@ Liest einen Dienstplan als PDF ein, berechnet die gefahrenen Kilometer pro Tag u
 1. Unter **Einstellungen** die Wohnadresse eintragen. Für eine einzelne Woche lassen sich Start und Ende im Reiter **Woche** über „ändern“ anpassen; gespeicherte Wochen öffnest du dafür im **Verlauf**.
 2. Unter **Woche** den Dienstplan wählen, Einsatzorte und „> 8 Std“ prüfen und **Kilometer berechnen** tippen.
 3. Unter **Verlauf** Berichte erstellen. Eine Woche erneut zu berechnen ersetzt den bisherigen Eintrag.
+4. Unter **Auto** einmal die Fahrzeugdaten eintragen, um die tatsächlichen Kosten pro km mit der Erstattung zu vergleichen.
 
 Verlauf und Einstellungen liegen nur in diesem Browser. Safari kann solche Daten löschen, wenn eine Website länger nicht genutzt wurde. Exportiere deshalb regelmäßig eine Sicherung.
 
@@ -45,6 +47,7 @@ npm run build    # fertige App in dist/
 | `src/lib/routing.ts` | Adresssuche und Streckenberechnung |
 | `src/lib/db.ts` | Speicherung in IndexedDB und Übernahme alter Daten |
 | `src/lib/stats.ts`, `reports.ts`, `csv.ts` | Auswertungen, PDFs und CSV |
+| `src/lib/carcost.ts` | Autokosten pro km |
 | `src/lib/state.svelte.ts` | Zustand der App und Aktionen |
 | `src/components/` | Oberfläche |
 | `tests/` | Tests |

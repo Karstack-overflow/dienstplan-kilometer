@@ -4,12 +4,14 @@
   import WeekTab from './components/WeekTab.svelte';
   import HistoryTab from './components/HistoryTab.svelte';
   import SettingsTab from './components/SettingsTab.svelte';
+  import CarTab from './components/CarTab.svelte';
 
   const { offlineReady, needRefresh, updateServiceWorker } = useRegisterSW();
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'woche', label: 'Woche' },
     { id: 'verlauf', label: 'Verlauf' },
+    { id: 'auto', label: 'Auto' },
     { id: 'einstellungen', label: 'Einstellungen' },
   ];
   const weekCount = $derived(Object.keys(app.weeks).length);
@@ -50,6 +52,8 @@
     <WeekTab />
   {:else if app.tab === 'verlauf'}
     <HistoryTab />
+  {:else if app.tab === 'auto'}
+    <CarTab />
   {:else}
     <SettingsTab />
   {/if}

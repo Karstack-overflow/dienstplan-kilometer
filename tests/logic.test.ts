@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { makeBackup, parseBackup } from '../src/lib/backup';
+import { DEFAULT_CAR } from '../src/lib/carcost';
 import { toCsv } from '../src/lib/csv';
 import { mondayKey } from '../src/lib/format';
 import { decodePolyline, leg, type RouteCache } from '../src/lib/routing';
@@ -64,6 +65,13 @@ describe('Sicherung', () => {
     const h = { '2026-11-30': { ...hist['2026-11-30'], start: 'X', end: 'Y' } };
     const b = makeBackup({ settings: { ...S, rates: [{ from: '', kmRate: 0.3, mealAllowance: 14 }, { from: '2026-07-01', kmRate: 0.38, mealAllowance: 14 }] }, book: [], hist: h, geo: {}, leg: { k: { km: 1, line: 'abc' } } });
     expect(parseBackup(JSON.stringify(b))).toEqual(b);
+  });
+  test('Autokosten in der Sicherung', () => {
+    const car = { ...DEFAULT_CAR, name: 'Golf', kmSource: 'manuell' as const, kmBusiness: 9000 };
+    const b = makeBackup({ settings: S, book: [], hist: {}, geo: {}, leg: {}, car });
+    expect(parseBackup(JSON.stringify(b)).car).toEqual(car);
+    expect(parseBackup(JSON.stringify({ ...b, car: undefined })).car).toBeUndefined();
+    expect(parseBackup(JSON.stringify({ ...b, car: { price: 'viel' } })).car).toEqual(DEFAULT_CAR);
   });
   test('ungültige Dateien und Wochen', () => {
     expect(() => parseBackup('kein json')).toThrow(/keine gültige/);
