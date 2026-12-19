@@ -52,12 +52,17 @@ describe('Sicherung', () => {
   test('Version 1 der alten App wird gelesen', () => {
     const b = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', version: 1, start: 'A', end: 'B', book: ['X', 3], hist, geo: { X: [1, 2] }, leg: { 'A > B': 5 } }));
     expect(b.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'A', end: 'B' });
+    // Einzelner Satz im alten Format wird zu einem Zeitraum.
+    const old = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', hist: {}, settings: { start: '', end: '', kmRate: 0.38, mealAllowance: 15 } }));
+    expect(old.settings.rates).toEqual([{ from: '', kmRate: 0.38, mealAllowance: 15 }]);
     expect(b.book).toEqual(['X']);
     expect(b.leg).toEqual({ 'A > B': { km: 5 } });
     expect(Object.keys(b.hist)).toEqual(['2026-11-30']);
+    expect([b.hist['2026-11-30'].start, b.hist['2026-11-30'].end]).toEqual(['A', 'B']);
   });
   test('aktuelle Version hin und zurück', () => {
-    const b = makeBackup({ settings: { ...S, kmRate: 0.38 }, book: [], hist, geo: {}, leg: { k: { km: 1, line: 'abc' } } });
+    const h = { '2026-11-30': { ...hist['2026-11-30'], start: 'X', end: 'Y' } };
+    const b = makeBackup({ settings: { ...S, rates: [{ from: '', kmRate: 0.3, mealAllowance: 14 }, { from: '2026-07-01', kmRate: 0.38, mealAllowance: 14 }] }, book: [], hist: h, geo: {}, leg: { k: { km: 1, line: 'abc' } } });
     expect(parseBackup(JSON.stringify(b))).toEqual(b);
   });
   test('ungültige Dateien und Wochen', () => {
@@ -133,7 +138,10 @@ describe('Speicher', () => {
     const all = await db.loadAll();
     expect(all.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'Home 1', end: 'Home 2' });
     expect(all.book).toEqual(['X']);
-    expect(all.weeks).toEqual(hist);
+    // Alte Wochen bekommen einmalig die damaligen Adressen, damit ein späterer Umzug sie nicht ändert.
+    expect(all.weeks).toEqual({ '2026-11-30': { ...hist['2026-11-30'], start: 'Home 1', end: 'Home 2' } });
+    await db.kvSet('settings', { ...DEFAULT_SETTINGS, start: 'Neu 5', end: 'Neu 5' });
+    expect((await db.loadAll()).weeks['2026-11-30'].start).toBe('Home 1');
     expect(await db.loadLegs()).toEqual({ 'A > B': { km: 7 } });
     // Zweiter Start: keine erneute Übernahme.
     data.hist = JSON.stringify({});

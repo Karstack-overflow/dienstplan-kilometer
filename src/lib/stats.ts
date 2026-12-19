@@ -1,5 +1,6 @@
 // Auswertungen pro Tag, Monat und Jahr, inklusive Kilometergeld und Verpflegungspauschale.
 import type { DayRecord, History, Settings } from './types';
+import { rateFor } from './rates';
 
 export interface DayRow extends DayRecord {
   /** Wochenschlüssel (Montag), aus dem der Tag stammt. */
@@ -26,19 +27,20 @@ export interface MonthStats extends Totals {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Alle Fahrtage aus dem Verlauf, nach Datum sortiert. */
-export function allDays(hist: History, s: Pick<Settings, 'kmRate' | 'mealAllowance' | 'start' | 'end'>): DayRow[] {
+export function allDays(hist: History, s: Pick<Settings, 'rates' | 'start' | 'end'>): DayRow[] {
   const rows: DayRow[] = [];
   for (const [week, w] of Object.entries(hist)) {
     for (const d of w.days) {
       const plan = w.plan?.find((p) => p.iso === d.iso);
       const start = w.start ?? s.start;
       const end = w.end ?? s.end;
+      const rate = rateFor(s.rates, d.iso);
       rows.push({
         ...d,
         week,
         route: plan ? [start, ...plan.stops, end].filter(Boolean) : [],
-        kmMoney: round2(d.km * s.kmRate),
-        meal: d.gt8 ? s.mealAllowance : 0,
+        kmMoney: round2(d.km * rate.kmRate),
+        meal: d.gt8 ? rate.mealAllowance : 0,
       });
     }
   }

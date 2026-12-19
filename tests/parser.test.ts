@@ -93,3 +93,61 @@ describe('Dienstzeit und > 8 Std', () => {
     expect(parse(['Mo 07.12.2026 06:00-14:00'])[0].gt8).toBe(false);
   });
 });
+
+// Aufbau wie ein echter Tourenplan: Ankunft in der ersten Zeile, Dauer in der Adresszeile,
+// Pausen mit Dauer in einer eigenen Zeile. Alle Daten erfunden.
+describe('Tourenplan mit Spalte „Dauer“', () => {
+  const plan = [
+    'Dienstplan 50.Wo. für Erika Muster (12345) 27.11.2026 12:57',
+    'Tag',
+    'Auftrags - ID Name Ankunft Telefon',
+    'Kunden - ID Straße Dauer PLZ Ort',
+    'Mo 07.12.2026',
+    '1 11111111 Fahrschule Beispiel 08:00 06071/111111',
+    '22222 Musterstr. 15 08:05 64807 Dieburg',
+    '0 Pause 12:30',
+    '00:30',
+    'Di 08.12.2026',
+    '1 3333333 Autohaus Muster GmbH 08:00 06142/22222',
+    '44444 Karlstraße 16 00:50 65479 Raunheim',
+    '0 Pause 12:30',
+    '00:30',
+    '2 3333334 Werkstatt Beispiel 15:00 06142/33333',
+    '44445- Ringstraße 2 01:00 65479 Raunheim',
+    'Nachmittag SA Schließzeit um 13 Uhr',
+    'Do 10.12.2026',
+    '1 11111112 Ausbildungszentrum 08:00 06142/44444',
+    '55555 Rhein-Main 08:30 65474 Bischofsheim',
+    'Dörrwiese 2',
+    '0 Pause 12:30',
+    '00:30',
+    'Sa 12.12.2026',
+    '1 6666666 Sportverein 08:00-14:00 Sa. 08:00',
+    '77777 SA Sa. Rüdesheimer Str. 119 06:00 64285 Darmstadt',
+  ];
+  const days = parse(plan);
+
+  test('Dauer und Pausendauer sind keine Uhrzeiten', () => {
+    expect(days.map((d) => d.shift)).toEqual([
+      { start: '08:00', end: '16:05', minutes: 485 },
+      { start: '08:00', end: '16:00', minutes: 480 },
+      { start: '08:00', end: '16:30', minutes: 510 },
+      { start: '08:00', end: '14:00', minutes: 360 },
+    ]);
+    expect(days.map((d) => d.gt8)).toEqual([true, false, true, false]);
+  });
+  test('Kundennummer vor der Straße und Straße in der Zeile danach', () => {
+    expect(days.map((d) => d.stops)).toEqual([
+      ['Musterstr. 15, 64807 Dieburg'],
+      ['Karlstraße 16, 65479 Raunheim', 'Ringstraße 2, 65479 Raunheim'],
+      ['Dörrwiese 2, 65474 Bischofsheim'],
+      ['Rüdesheimer Str. 119, 64285 Darmstadt'],
+    ]);
+  });
+  test('ohne Spalte „Dauer“ bleiben Zeiten Uhrzeiten', () => {
+    expect(shiftFrom(['08:00 A', '44444 Karlstraße 16 09:30 65479 Raunheim'])).toEqual({ start: '08:00', end: '09:30', minutes: 90 });
+  });
+  test('Straße in der nächsten Zeile gehört nicht zur folgenden PLZ-Zeile', () => {
+    expect(stopsOf('Termin 12345 Berlin', 'Lindenweg 7', '12345 Berlin')).toEqual(['12345 Berlin', 'Lindenweg 7, 12345 Berlin']);
+  });
+});

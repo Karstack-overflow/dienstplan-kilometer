@@ -4,6 +4,15 @@ import { autoTable, type UserOptions } from 'jspdf-autotable';
 import { fmtEurPlain, fmtKm, isoToDe, longDaysLabel, monthName, MONTHS_SHORT, shortAddr } from './format';
 import type { ReportRow, Settings } from './types';
 import { byMonth, totals, type DayRow } from './stats';
+import { periodsFor } from './rates';
+
+/** „0,30 EUR je km, 14,00 EUR Verpflegung“ – bei mehreren Zeiträumen mit „bis“ und „ab“. */
+function ratesText(s: Settings, rows: DayRow[]): string {
+  const ps = periodsFor(s.rates, rows.map((r) => r.iso));
+  const one = (p: (typeof ps)[number]['rate']) => `${fmtEurPlain(p.kmRate)} je km, ${fmtEurPlain(p.mealAllowance)} Verpflegung je Tag über 8 Std`;
+  if (ps.length <= 1) return 'Sätze: ' + one(ps[0]?.rate ?? s.rates[0]) + '.';
+  return 'Sätze: ' + ps.map((p, i) => (i === 0 ? `bis ${isoToDe(p.until)}` : `ab ${isoToDe(p.rate.from)}`) + ' ' + one(p.rate)).join('; ') + '.';
+}
 
 const ACC: [number, number, number] = [11, 107, 92];
 const SUB: [number, number, number] = [238, 243, 242];
@@ -37,15 +46,15 @@ const tableBase = (startY: number): UserOptions => ({
   footStyles: { fontStyle: 'bold', fillColor: SUB },
 });
 
-function footer(doc: jsPDF, s: Settings) {
+function footer(doc: jsPDF, s: Settings, rows: DayRow[]) {
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) {
     doc.setPage(i);
     doc.setFontSize(7.5);
     doc.setTextColor(93, 107, 112);
     doc.text(
-      `Strecken nach OpenStreetMap-Routing (schnellste Route mit dem Auto). Sätze: ${fmtEurPlain(s.kmRate)} je km, ` +
-        `${fmtEurPlain(s.mealAllowance)} Verpflegung je Tag über 8 Std. Erstellt am ${new Date().toLocaleDateString('de-DE')}.`,
+      `Strecken nach OpenStreetMap-Routing (schnellste Route mit dem Auto). ${ratesText(s, rows)} ` +
+        `Erstellt am ${new Date().toLocaleDateString('de-DE')}.`,
       15,
       287,
       { maxWidth: 160 },
@@ -96,7 +105,7 @@ export function weekPdf(title: string, rows: ReportRow[], days: DayRow[], start:
     },
   });
   summary(doc, lastY(doc) + 8, totals(days));
-  footer(doc, s);
+  footer(doc, s, days);
   return doc.output('blob');
 }
 
@@ -124,7 +133,7 @@ export function monthPdf(key: string, rows: DayRow[], s: Settings): Blob {
     },
   });
   summary(doc, lastY(doc) + 8, t);
-  footer(doc, s);
+  footer(doc, s, rows);
   return doc.output('blob');
 }
 
@@ -157,6 +166,6 @@ export function yearPdf(year: string, rows: DayRow[], s: Settings): Blob {
     lastY(doc) + 8,
   );
   doc.setTextColor(0);
-  footer(doc, s);
+  footer(doc, s, rows);
   return doc.output('blob');
 }
