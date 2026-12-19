@@ -46,7 +46,9 @@
   <input id="start" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.start} onchange={saveSettings} />
   <label for="end">Endadresse</label>
   <input id="end" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.end} onchange={saveSettings} />
-  <p class="note">Meist deine Wohnadresse. Jede Tagesroute beginnt hier und endet dort.</p>
+  <p class="note">Meist deine Wohnadresse. Jede Tagesroute beginnt hier und endet dort. Die Adressen gelten für neu eingelesene
+    Wochen; gespeicherte Wochen behalten ihre Adressen (z. B. nach einem Umzug). Für eine einzelne Woche änderst du sie im Reiter
+    „Woche“ – bei gespeicherten Wochen über „Öffnen“ im Verlauf.</p>
 </section>
 
 <section class="card">

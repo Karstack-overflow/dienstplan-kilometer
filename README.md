@@ -5,7 +5,8 @@ Liest einen Dienstplan als PDF ein, berechnet die gefahrenen Kilometer pro Tag u
 ## Funktionen
 
 - **Dienstplan einlesen:** Tage, Einsatzorte und Dienstzeiten werden aus dem PDF erkannt. Einsatzorte ohne Straße sind rot markiert.
-- **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen.
+- **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen. Hat der Plan eine Spalte „Dauer“ (Ankunft plus Dauer, Pausen mit eigener Dauerzeile), wird sie berücksichtigt.
+- **Start und Ende pro Woche:** Standard aus den Einstellungen, für einzelne Wochen änderbar. Gespeicherte Wochen behalten ihre Adressen, auch nach einem Umzug.
 - **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und **Karte** der Tagesroute.
 - **Verlauf** mit Jahresdiagramm, Monatsübersicht und Beträgen.
 - **Export:** Wochen-, Monats- und Jahresbericht als PDF, alle Fahrten eines Jahres als CSV für Excel oder Numbers.
@@ -14,7 +15,7 @@ Liest einen Dienstplan als PDF ein, berechnet die gefahrenen Kilometer pro Tag u
 
 ## Bedienung
 
-1. Unter **Einstellungen** Start- und Endadresse eintragen (meist die Wohnadresse).
+1. Unter **Einstellungen** Start- und Endadresse eintragen (meist die Wohnadresse). Für eine einzelne Woche lassen sie sich im Reiter **Woche** ändern; gespeicherte Wochen öffnest du dafür im **Verlauf**.
 2. Unter **Woche** den Dienstplan wählen, Einsatzorte und „> 8 Std“ prüfen und **Kilometer berechnen** tippen.
 3. Unter **Verlauf** Berichte erstellen. Eine Woche erneut zu berechnen ersetzt den bisherigen Eintrag.
 
