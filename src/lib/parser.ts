@@ -48,7 +48,7 @@ function dayFrom(m: RegExpMatchArray): PlanDay {
  * Liest die Adresse aus einer Zeile, oder null, wenn dort keine PLZ mit Ort steht.
  * Fehlt die Straße, wird sie in der Zeile davor oder danach gesucht (next2 ist die übernächste Zeile).
  */
-export function addressFrom(line: string, prev?: string, next?: string, next2?: string): string | null {
+function addressFrom(line: string, prev?: string, next?: string, next2?: string): string | null {
   const l = clean(line);
   const m = l.match(PLZ);
   if (!m || m.index === undefined) return null;
@@ -133,7 +133,7 @@ export function shiftFrom(lines: string[], durations = false): Shift | null {
 }
 
 /** true, wenn der Kopf des Dienstplans eine Spalte „Dauer“ hat. */
-export function hasDurationColumn(lines: string[]): boolean {
+function hasDurationColumn(lines: string[]): boolean {
   const first = lines.findIndex((l) => DAY.test(l));
   return lines.slice(0, first < 0 ? lines.length : first).some((l) => /\bDauer\b/i.test(l));
 }

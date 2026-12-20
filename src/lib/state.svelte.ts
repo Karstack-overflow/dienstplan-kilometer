@@ -75,7 +75,7 @@ export function saveCar() {
   carTimer = setTimeout(() => persist(() => db.kvSet('car', plain(app.car))), 300);
 }
 
-export function addToBook(...addrs: string[]) {
+function addToBook(...addrs: string[]) {
   let changed = false;
   for (const a of addrs.map((x) => x.trim())) {
     if (a && !app.book.includes(a)) {
