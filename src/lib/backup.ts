@@ -3,7 +3,7 @@ import { normalizeSettings, type History, type Leg, type Settings, type Week } f
 import { ratesFromSettings } from './rates';
 import { normalizeCar, type Car } from './carcost';
 
-export const BACKUP_APP = 'dienstplan-kilometer';
+const BACKUP_APP = 'dienstplan-kilometer';
 
 export interface Backup {
   app: typeof BACKUP_APP;
@@ -25,7 +25,7 @@ export function makeBackup(d: Omit<Backup, 'app' | 'version' | 'exported'>, now 
 const isObj = (v: unknown): v is Record<string, any> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const ISO = /^\d{4}-\d\d-\d\d$/;
 
-export function isValidWeek(w: unknown): w is Week {
+function isValidWeek(w: unknown): w is Week {
   return (
     isObj(w) &&
     typeof w.label === 'string' &&

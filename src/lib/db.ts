@@ -38,10 +38,10 @@ async function putMany(store: Stores, entries: [string, unknown][]) {
   await Promise.all([...entries.map(([k, v]) => tx.store.put(v, k)), tx.done]);
 }
 
-export const kvGet = async <T>(key: string): Promise<T | undefined> => (await db()).get('kv', key);
+const kvGet = async <T>(key: string): Promise<T | undefined> => (await db()).get('kv', key);
 export const kvSet = async (key: string, v: unknown) => void (await db()).put('kv', v, key);
 
-export const loadWeeks = () => getAll<Week>('weeks');
+const loadWeeks = () => getAll<Week>('weeks');
 export const saveWeek = async (key: string, w: Week) => void (await db()).put('weeks', w, key);
 export const saveWeeks = (h: History) => putMany('weeks', Object.entries(h));
 export const deleteWeek = async (key: string) => (await db()).delete('weeks', key);
@@ -91,7 +91,7 @@ export async function loadAll(): Promise<Loaded> {
  * Ältere Wochen haben keine eigene Start- und Endadresse und nutzten die aus den Einstellungen.
  * Einmalig die aktuellen Adressen eintragen, damit sie sich bei einem Umzug nicht mitändern.
  */
-export async function stampWeekAddresses() {
+async function stampWeekAddresses() {
   if (await kvGet('stamped')) return;
   const s = await kvGet<Settings>('settings');
   if (!s?.start && !s?.end) return; // Noch keine Adressen – beim nächsten Start erneut versuchen.

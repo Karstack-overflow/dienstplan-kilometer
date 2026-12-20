@@ -21,7 +21,7 @@ export async function readLines(file: Blob): Promise<string[]> {
 }
 
 /** Fasst Textstücke mit (fast) gleicher Höhe zu Zeilen zusammen, von oben nach unten, links nach rechts. */
-export function groupLines(items: Item[]): string[] {
+function groupLines(items: Item[]): string[] {
   const its = items.filter((it) => it.str.trim()).sort((a, b) => b.transform[5] - a.transform[5]);
   const lines: string[] = [];
   let grp: Item[] = [];
