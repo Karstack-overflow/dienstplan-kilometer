@@ -19,7 +19,7 @@ async function throttle() {
   lastGeoRequest = Date.now();
 }
 
-export const legKey = (a: string, b: string) => a + ' > ' + b;
+const legKey = (a: string, b: string) => a + ' > ' + b;
 
 export async function geocode(addr: string, cache: RouteCache, fetcher: typeof fetch = fetch): Promise<[number, number]> {
   const hit = await cache.getGeo(addr);
