@@ -1,59 +1,79 @@
 # Dienstplan-Kilometer
 
-Liest einen Dienstplan als PDF ein, berechnet die gefahrenen Kilometer pro Tag und erstellt Berichte für Kilometergeld und Verpflegungspauschale. Die App läuft im Browser, auch offline und als App-Symbol auf dem iPhone.
+Liest einen Dienstplan als PDF ein, berechnet die gefahrenen Kilometer pro Tag und erstellt Berichte für Kilometergeld und Verpflegungspauschale. Dazu rechnet die App aus, was das eigene Auto pro Kilometer wirklich kostet.
+
+**App öffnen:** https://karstack-overflow.github.io/dienstplan-kilometer/
+
+Die App läuft im Browser, auch offline und als App-Symbol auf dem Handy. Es gibt kein Konto und keinen eigenen Server.
 
 ## Funktionen
 
-- **Dienstplan einlesen:** Tage, Einsatzorte und Dienstzeiten werden aus dem PDF erkannt. Einsatzorte ohne Straße sind rot markiert.
-- **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen. Hat der Plan eine Spalte „Dauer“ (Ankunft plus Dauer, Pausen mit eigener Dauerzeile), wird sie berücksichtigt.
-- **Wohnadresse und Start/Ende pro Woche:** In den Einstellungen reicht die Wohnadresse (Haken „Fahrten enden wieder hier“); eine andere Endadresse ist möglich. Beim Einlesen zeigt eine Zeile Start und Ende, über „ändern“ lassen sie sich für einzelne Wochen anpassen. Gespeicherte Wochen behalten ihre Adressen, auch nach einem Umzug.
-- **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und **Karte** der Tagesroute.
+**Dienstplan und Strecken**
+- **Dienstplan einlesen:** Tage, Einsatzorte und Dienstzeiten werden aus dem PDF erkannt. Einsatzorte ohne Straße sind rot markiert und lassen sich korrigieren.
+- **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen. Eine Spalte „Dauer“ (Ankunft plus Dauer, Pausen mit eigener Dauerzeile) wird berücksichtigt.
+- **Wohnadresse, Start und Ende pro Woche:** In den Einstellungen reicht die Wohnadresse mit dem Haken „Fahrten enden wieder hier“. Für einzelne Wochen lassen sich Start und Ende über „ändern“ anpassen. Gespeicherte Wochen behalten ihre Adressen, auch nach einem Umzug.
+- **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und einer **Karte** der Tagesroute.
+
+**Auswertung**
 - **Verlauf** mit Jahresdiagramm, Monatsübersicht und Beträgen.
+- **Pauschalen mit Gültigkeitszeitraum:** Voreingestellt sind 0,30 € je km und 14 € je Tag über 8 Stunden. Ändern sich die Sätze, legst du einen neuen Zeitraum „ab“ an. Jeder Fahrtag wird mit dem Satz seines Datums berechnet.
 - **Export:** Wochen-, Monats- und Jahresbericht als PDF, alle Fahrten eines Jahres als CSV für Excel oder Numbers.
-- **Pauschalen mit Gültigkeitszeitraum** (voreingestellt 0,30 € je km und 14 € je Tag über 8 Std). Ändern sich die Sätze, legst du einen neuen Zeitraum „ab“ an; jeder Fahrtag wird mit dem Satz seines Datums berechnet.
-- **Autokosten pro km** (Reiter **Auto**): Abschreibung, Versicherung, Steuer, Sprit und Wartung ergeben Vollkosten, Fix- und variable Kosten pro km. Die dienstlichen Kilometer kommen aus dem Verlauf (aufs Jahr hochgerechnet oder nur die erfassten) oder aus einer eigenen Angabe. Die Erstattung nutzt die Pauschalen der jeweiligen Tage. Das Ergebnis zeigt, ob die Erstattung die Kosten der Dienstfahrten deckt. Dazu gibt es Diagramme, eine Tabelle und einen PDF-Export.
-- **Datensicherung** als JSON-Datei, Import führt Daten zusammen.
+
+**Autokosten**
+- **Kosten pro km** im Reiter **Auto**: Abschreibung, Versicherung, Steuer, Sprit und Wartung ergeben die Vollkosten, aufgeteilt in fixe und variable Kosten.
+- **Vergleich mit der Erstattung:** Die dienstlichen Kilometer kommen aus dem Verlauf, aufs Jahr hochgerechnet oder nur die erfassten. Alternativ trägst du sie selbst ein. Das Ergebnis zeigt, ob die Erstattung die Kosten der Dienstfahrten deckt.
+- Kennzahlen, Diagramme, eine Tabelle nach dienstlich und privat sowie ein PDF-Export.
+
+**Daten**
+- **Datensicherung** als JSON-Datei, mit Verlauf, Einstellungen, Adressbuch und Autokosten. Der Import führt die Daten zusammen.
 
 ## Bedienung
 
-1. Unter **Einstellungen** die Wohnadresse eintragen. Für eine einzelne Woche lassen sich Start und Ende im Reiter **Woche** über „ändern“ anpassen; gespeicherte Wochen öffnest du dafür im **Verlauf**.
-2. Unter **Woche** den Dienstplan wählen, Einsatzorte und „> 8 Std“ prüfen und **Kilometer berechnen** tippen.
-3. Unter **Verlauf** Berichte erstellen. Eine Woche erneut zu berechnen ersetzt den bisherigen Eintrag.
-4. Unter **Auto** einmal die Fahrzeugdaten eintragen, um die tatsächlichen Kosten pro km mit der Erstattung zu vergleichen.
+1. Unter **Einstellungen** die Wohnadresse eintragen und die Pauschalen prüfen.
+2. Unter **Woche** den Dienstplan wählen, Einsatzorte und „> 8 Std“ prüfen und **Kilometer berechnen** tippen. Die Woche landet im Verlauf.
+3. Unter **Verlauf** Monats- und Jahresberichte erstellen. Gespeicherte Wochen lassen sich dort öffnen, mit einem neuen PDF aktualisieren oder löschen.
+4. Unter **Auto** einmal die Fahrzeugdaten eintragen.
 
-Verlauf und Einstellungen liegen nur in diesem Browser. Safari kann solche Daten löschen, wenn eine Website länger nicht genutzt wurde. Exportiere deshalb regelmäßig eine Sicherung.
+**Auf dem iPhone:** Die App einmal online in Safari öffnen, dann „Teilen“ → „Zum Home-Bildschirm“. Offline lassen sich Dienstpläne einlesen und Berichte aus gespeicherten Daten erstellen. Neue Strecken und die Karte brauchen Internet.
 
-**iPhone:** Die App einmal online in Safari öffnen, dann „Teilen“ → „Zum Home-Bildschirm“. Offline lassen sich Dienstpläne einlesen und Berichte aus gespeicherten Daten erstellen; neue Strecken und die Karte brauchen Internet.
+> **Regelmäßig sichern:** Alle Daten liegen nur in diesem Browser auf diesem Gerät. Safari kann sie löschen, wenn die Website länger nicht genutzt wurde. Exportiere deshalb regelmäßig eine Sicherung unter **Einstellungen → Datensicherung**.
 
-## Daten und Dienste
+## Datenschutz
 
-Der Dienstplan wird nur auf dem Gerät gelesen. Für die Strecken sendet die App Adressen an Nominatim und Koordinaten an OSRM (beide OpenStreetMap), die Karte lädt Kartenbilder von tile.openstreetmap.org. Gespeichert wird in IndexedDB; Daten der früheren Version aus localStorage werden beim ersten Start übernommen.
+- Der Dienstplan wird nur auf dem Gerät gelesen und nirgends hochgeladen.
+- Für die Strecken sendet die App Adressen an [Nominatim](https://nominatim.org/) und Koordinaten an [OSRM](https://project-osrm.org/), beide aus dem OpenStreetMap-Umfeld. Die Karte lädt Kartenbilder von tile.openstreetmap.org. Ergebnisse werden zwischengespeichert, damit dieselbe Strecke nur einmal angefragt wird.
+- Gespeichert wird in IndexedDB im Browser. Daten der früheren Version aus localStorage werden beim ersten Start übernommen.
+
+## Hinweis
+
+Die Beträge werden mit den Sätzen aus den Einstellungen berechnet. Welche Sätze für dich gelten, etwa bei Dienstreise oder Entfernungspauschale, hängt von deiner Situation ab. Stimme dich im Zweifel mit Arbeitgeber, Lohnsteuerhilfe oder Steuerberatung ab.
 
 ## Entwicklung
 
-Svelte 5, TypeScript und Vite. Node.js 22.13 oder neuer.
+Svelte 5, TypeScript und Vite. Gebraucht wird Node.js 22.13 oder neuer.
 
-```
+```bash
 npm install
 npm run dev      # Entwicklungsserver
 npm test         # Tests (Vitest)
-npm run check    # Typprüfung
+npm run check    # Typprüfung (svelte-check)
 npm run build    # fertige App in dist/
 ```
 
-| Ordner | Inhalt |
+| Datei oder Ordner | Inhalt |
 |---|---|
-| `src/lib/parser.ts` | Erkennung von Tagen, Adressen und Dienstzeiten |
-| `src/lib/routing.ts` | Adresssuche und Streckenberechnung |
-| `src/lib/db.ts` | Speicherung in IndexedDB und Übernahme alter Daten |
-| `src/lib/stats.ts`, `reports.ts`, `csv.ts` | Auswertungen, PDFs und CSV |
+| `src/lib/pdftext.ts`, `parser.ts` | Text aus dem PDF lesen; Tage, Adressen und Dienstzeiten erkennen |
+| `src/lib/routing.ts`, `week.ts` | Adresssuche, Streckenberechnung und Wochenreport |
+| `src/lib/rates.ts`, `stats.ts` | Pauschalen mit Zeitraum, Auswertungen pro Tag, Monat und Jahr |
+| `src/lib/reports.ts`, `csv.ts` | PDF-Berichte und CSV-Export |
 | `src/lib/carcost.ts` | Autokosten pro km |
+| `src/lib/db.ts`, `backup.ts` | Speicherung in IndexedDB, Datensicherung, Übernahme alter Daten |
 | `src/lib/state.svelte.ts` | Zustand der App und Aktionen |
-| `src/components/` | Oberfläche |
+| `src/components/` | Oberfläche, je Reiter eine Komponente |
 | `tests/` | Tests |
 
-Wird ein Dienstplan nicht richtig erkannt, ergänze am besten einen Test in `tests/parser.test.ts` mit der betroffenen Zeile (mit erfundenem Namen und erfundener Adresse).
+Wird ein Dienstplan nicht richtig erkannt, ergänze am besten einen Test in `tests/parser.test.ts` mit den betroffenen Zeilen. Verwende dabei erfundene Namen und Adressen, keine echten Daten.
 
 ## Veröffentlichung
 
-Der Workflow `.github/workflows/pages.yml` prüft jeden Pull Request und veröffentlicht `main` auf GitHub Pages. Dafür muss in den Repository-Einstellungen unter **Pages → Build and deployment → Source** „GitHub Actions“ ausgewählt sein.
+Der Workflow `.github/workflows/pages.yml` prüft jeden Pull Request (Typprüfung, Tests, Build) und veröffentlicht `main` auf GitHub Pages. Dafür muss in den Repository-Einstellungen unter **Pages → Build and deployment → Source** „GitHub Actions“ ausgewählt sein.

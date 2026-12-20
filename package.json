@@ -1,9 +1,12 @@
 {
   "name": "dienstplan-kilometer",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
-  "description": "Liest Dienstpläne ein und berechnet die gefahrenen Kilometer",
+  "description": "Liest Dienstpläne ein, berechnet die gefahrenen Kilometer und die Autokosten pro km",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",

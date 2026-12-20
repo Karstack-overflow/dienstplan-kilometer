@@ -31,7 +31,7 @@ export function mergeWithSaved(nd: PlanDay[], saved: Week | undefined): string[]
 }
 
 /** Route eines Tages: Start, Einsatzorte (ohne direkte Wiederholungen), Ende. */
-export function dayRoute(d: PlanDay, start: string, end: string): string[] {
+function dayRoute(d: PlanDay, start: string, end: string): string[] {
   const stops = d.stops.map((s) => s.trim()).filter(Boolean).filter((a, i, r) => i === 0 || a !== r[i - 1]);
   return [start, ...stops, end];
 }
