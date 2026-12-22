@@ -1,5 +1,6 @@
 <script lang="ts">
   import { app, calc, setPlanRoute } from '../lib/state.svelte';
+  import { findEntry, mergeBook, sameAddress } from '../lib/address';
   import { shortAddr } from '../lib/format';
   import { hasStreet } from '../lib/parser';
   import { fmtMinutes } from '../lib/format';
@@ -13,8 +14,8 @@
   }
   const planEnd = $derived(app.planRoundTrip ? app.planStart : app.planEnd);
   const custom = $derived(
-    (!!app.planStart.trim() && app.planStart.trim() !== app.settings.start.trim()) ||
-      (!!planEnd.trim() && planEnd.trim() !== app.settings.end.trim()),
+    (!!app.planStart.trim() && !sameAddress(app.planStart.trim(), app.settings.start.trim())) ||
+      (!!planEnd.trim() && !sameAddress(planEnd.trim(), app.settings.end.trim())),
   );
   const noDefault = $derived(!app.settings.start.trim());
   let editing = $state(false);
@@ -23,6 +24,8 @@
     setPlanRoute();
     editing = false;
   }
+  /** Adressbuch mit den Namen aus dem gerade eingelesenen Plan. */
+  const book = $derived(mergeBook(app.book, app.planNames));
   const missing = $derived(app.days.reduce((n, d) => n + d.stops.filter((s) => s.trim() && !hasStreet(s)).length, 0));
 </script>
 
@@ -32,7 +35,7 @@
     „&gt; 8 Std“ wird aus den Dienstzeiten vorgeschlagen – bitte kontrollieren.</p>
 
   <datalist id="book">
-    {#each app.book as a (a)}<option value={a}></option>{/each}
+    {#each app.book as e (e.addr)}<option value={e.addr}>{e.name}</option>{/each}
   </datalist>
 
   <div class={['route', { custom }]}>
@@ -75,12 +78,14 @@
       </div>
       {#if !d.stops.length}<p class="note">Keine Adresse an diesem Tag, wird nicht berechnet.</p>{/if}
       {#each d.stops as _, si (si)}
+        {const name = $derived(findEntry(book, d.stops[si])?.name)}
         {const bad = $derived(!!d.stops[si].trim() && !hasStreet(d.stops[si]))}
         <div class="stop">
           <span class="n" aria-hidden="true">{si + 1}</span>
           <input type="text" list="book" class={{ bad }} bind:value={d.stops[si]} aria-label="{d.label} Einsatzort {si + 1}" aria-invalid={bad} />
           <button class="ghost" aria-label="{d.label} Einsatzort {si + 1} entfernen" onclick={() => d.stops.splice(si, 1)}>✕</button>
         </div>
+        {#if name}<p class="who">{name}</p>{/if}
         {#if bad}<p class="warn">Keine Straße erkannt. Bitte ergänzen, sonst wird zur Ortsmitte gerechnet.</p>{/if}
       {/each}
       <button class="ghost add" onclick={() => addStop(di)}>+ Adresse hinzufügen</button>
@@ -113,6 +118,7 @@
   .stop { display: flex; gap: 6px; align-items: center; margin: 5px 0; }
   .n { width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--acc-2); color: var(--acc); font-size: .75rem; font-weight: 700; display: grid; place-items: center; }
   input.bad { border-color: var(--err); background: var(--err-bg); }
+  .who { color: var(--mut); font-size: .82rem; margin: -2px 0 6px 30px; }
   .warn { color: var(--err); font-size: .82rem; margin: -2px 0 6px 30px; }
   .add { margin-left: 24px; }
   .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 14px; }

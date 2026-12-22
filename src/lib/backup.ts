@@ -1,6 +1,7 @@
 // Sicherung als JSON. Liest auch Sicherungen der alten Version (version 1).
 import { normalizeSettings, type History, type Leg, type Settings, type Week } from './types';
 import { ratesFromSettings } from './rates';
+import { normalizeBook, type BookEntry } from './address';
 import { normalizeCar, type Car } from './carcost';
 
 const BACKUP_APP = 'dienstplan-kilometer';
@@ -10,7 +11,7 @@ export interface Backup {
   version: 2;
   exported: string;
   settings: Settings;
-  book: string[];
+  book: BookEntry[];
   hist: History;
   geo: Record<string, [number, number]>;
   leg: Record<string, Leg>;
@@ -70,7 +71,7 @@ export function parseBackup(text: string): Backup {
       else if (isObj(v) && typeof v.km === 'number') leg[k] = typeof v.line === 'string' ? { km: v.km, line: v.line } : { km: v.km };
     }
 
-  const book = Array.isArray(data.book) ? data.book.filter((a: unknown): a is string => typeof a === 'string' && !!a.trim()) : [];
+  const book = normalizeBook(data.book);
   const exported = typeof data.exported === 'string' ? data.exported : '';
   return { app: BACKUP_APP, version: 2, exported, settings, book, hist, geo, leg, ...(isObj(data.car) ? { car: normalizeCar(data.car) } : {}) };
 }

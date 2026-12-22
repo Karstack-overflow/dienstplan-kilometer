@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, openWeek, removeWeek, showReport, loadPdf } from '../lib/state.svelte';
+  import { app, placeFull, placeShort, openWeek, removeWeek, showReport, loadPdf } from '../lib/state.svelte';
   import { allDays, byMonth, totals, years } from '../lib/stats';
   import { fmtEur, fmtKm, longDaysLabel, monthName, plural } from '../lib/format';
   import { toCsv } from '../lib/csv';
@@ -31,9 +31,9 @@
   }
   const settings = () => $state.snapshot(app.settings);
   const reports = () => import('../lib/reports');
-  const exportMonth = () => run(async () => shareFile((await reports()).monthPdf(month, months[month].rows, settings()), `Monatsreport-km-${month}.pdf`, 'application/pdf'));
+  const exportMonth = () => run(async () => shareFile((await reports()).monthPdf(month, months[month].rows, settings(), placeShort), `Monatsreport-km-${month}.pdf`, 'application/pdf'));
   const exportYear = () => run(async () => shareFile((await reports()).yearPdf(year, yearRows, settings()), `Jahresuebersicht-km-${year}.pdf`, 'application/pdf'));
-  const exportCsv = () => run(() => shareFile(new Blob([toCsv(yearRows)], { type: 'text/csv' }), `Fahrten-${year}.csv`, 'text/csv'));
+  const exportCsv = () => run(() => shareFile(new Blob([toCsv(yearRows, placeFull)], { type: 'text/csv' }), `Fahrten-${year}.csv`, 'text/csv'));
 
   function askDelete(key: string) {
     if (confirm(`Woche ${app.weeks[key].label} aus dem Verlauf löschen?`)) removeWeek(key);

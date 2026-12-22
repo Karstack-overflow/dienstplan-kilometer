@@ -1,4 +1,5 @@
 // Adresssuche über Nominatim und Streckenberechnung über OSRM (beides OpenStreetMap).
+import { officialSpelling } from './address';
 import type { Leg } from './types';
 
 export interface RouteCache {
@@ -21,15 +22,36 @@ async function throttle() {
 
 const legKey = (a: string, b: string) => a + ' > ' + b;
 
+interface Place {
+  lon: string;
+  lat: string;
+  address?: { road?: string; house_number?: string; postcode?: string };
+}
+
+async function search(addr: string, fetcher: typeof fetch): Promise<Place | null> {
+  await throttle();
+  const r = await fetcher(`${NOMINATIM}?format=json&limit=1&countrycodes=de&addressdetails=1&q=${encodeURIComponent(addr)}`);
+  if (!r.ok) throw new Error(`Adresssuche fehlgeschlagen (${r.status}). Bitte später erneut versuchen.`);
+  const j = await r.json();
+  return Array.isArray(j) && j.length ? j[0] : null;
+}
+const position = (p: Place): [number, number] => [Number(p.lon), Number(p.lat)];
+
+/** Sucht eine Adresse und liefert Position und amtliche Schreibweise (null, wenn nicht bestätigt). */
+export async function checkAddress(addr: string, cache: RouteCache, fetcher: typeof fetch = fetch): Promise<string | null> {
+  const p = await search(addr, fetcher);
+  if (!p) return null;
+  // Eine bereits gespeicherte Position bleibt, damit sich Strecken nicht ändern.
+  if (!(await cache.getGeo(addr))) await cache.setGeo(addr, position(p));
+  return officialSpelling(addr, p.address);
+}
+
 export async function geocode(addr: string, cache: RouteCache, fetcher: typeof fetch = fetch): Promise<[number, number]> {
   const hit = await cache.getGeo(addr);
   if (hit) return hit;
-  await throttle();
-  const r = await fetcher(`${NOMINATIM}?format=json&limit=1&countrycodes=de&q=${encodeURIComponent(addr)}`);
-  if (!r.ok) throw new Error(`Adresssuche fehlgeschlagen (${r.status}). Bitte später erneut versuchen.`);
-  const j = await r.json();
-  if (!Array.isArray(j) || !j.length) throw new Error('Adresse nicht gefunden: ' + addr);
-  const v: [number, number] = [Number(j[0].lon), Number(j[0].lat)];
+  const p = await search(addr, fetcher);
+  if (!p) throw new Error('Adresse nicht gefunden: ' + addr);
+  const v = position(p);
   await cache.setGeo(addr, v);
   return v;
 }

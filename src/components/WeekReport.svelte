@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, say } from '../lib/state.svelte';
+  import { app, nameRows, say } from '../lib/state.svelte';
   import { allDays, totals } from '../lib/stats';
   import { fmtEur, fmtKm, longDaysLabel, plural } from '../lib/format';
   import { shareFile } from '../lib/share';
@@ -9,7 +9,7 @@
   const week = $derived(app.weeks[key]);
   const days = $derived(allDays({ [key]: week }, app.settings));
   const t = $derived(totals(days));
-  const rows = $derived(week.rows ?? []);
+  const rows = $derived(nameRows(week.rows ?? []));
   let mapDay = $state<string | null>(null);
   const mapLegs = $derived(rows.filter((r) => r.t === 'leg' && r.iso === mapDay && r.a && r.b).map((r) => [r.a!, r.b!] as [string, string]));
 

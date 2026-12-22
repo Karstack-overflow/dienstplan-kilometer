@@ -110,7 +110,7 @@ export function weekPdf(title: string, rows: ReportRow[], days: DayRow[], start:
   return doc.output('blob');
 }
 
-export function monthPdf(key: string, rows: DayRow[], s: Settings): Blob {
+export function monthPdf(key: string, rows: DayRow[], s: Settings, label: (addr: string) => string = shortAddr): Blob {
   const doc = newDoc('Monatsreport Kilometer', monthName(key));
   const t = totals(rows);
   autoTable(doc, {
@@ -118,7 +118,7 @@ export function monthPdf(key: string, rows: DayRow[], s: Settings): Blob {
     head: [['Datum', 'Route', 'km', '> 8 Std', 'Kilometergeld', 'Verpflegung']],
     body: rows.map((r) => [
       isoToDe(r.iso),
-      r.route.slice(1, -1).map(shortAddr).join(' – '),
+      r.route.slice(1, -1).map(label).join(' – '),
       fmtKm(r.km),
       r.gt8 ? 'Ja' : '',
       fmtEurPlain(r.kmMoney),
