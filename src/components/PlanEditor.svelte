@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onlyWorkplace } from '../lib/week';
   import { app, calc, setPlanRoute } from '../lib/state.svelte';
   import { findEntry, mergeBook, sameAddress } from '../lib/address';
   import { shortAddr } from '../lib/format';
@@ -76,6 +77,7 @@
         {#if d.shift}<span class="shift" title="Aus dem Dienstplan erkannt">{d.shift.start}–{d.shift.end} · {fmtMinutes(d.shift.minutes)} Std</span>{/if}
         <label class="chk"><input type="checkbox" bind:checked={d.gt8} /> &gt; 8 Std</label>
       </div>
+      {#if d.gt8 && onlyWorkplace(d.stops, app.settings.workplace)}<p class="note">Nur Heimwerkstatt: keine Verpflegungspauschale.</p>{/if}
       {#if !d.stops.length}<p class="note">Keine Adresse an diesem Tag, wird nicht berechnet.</p>{/if}
       {#each d.stops as _, si (si)}
         {const name = $derived(findEntry(book, d.stops[si])?.name)}

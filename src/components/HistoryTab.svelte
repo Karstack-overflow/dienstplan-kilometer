@@ -102,7 +102,7 @@
       <div class="wk">
         <div class="grow">
           <b>{w.label}</b>
-          <span class="note">{fmtKm(w.total)} km · {longDaysLabel(w.days.filter((d) => d.gt8).length)}</span>
+          <span class="note">{fmtKm(w.total)} km · {longDaysLabel(w.days.filter((d) => d.gt8 && !d.noMeal).length)}</span>
         </div>
         <div class="row">
           {#if w.rows}<button class="ghost" aria-label="Bericht anzeigen: {w.label}" onclick={() => showReport(k)}>Bericht</button>{/if}

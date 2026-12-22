@@ -95,6 +95,7 @@
     <p class="note err">Wohnadresse und Heimwerkstatt sind gleich. Trage oben deine Wohnung ein, sonst wird kein Arbeitsweg erkannt.</p>
   {/if}
   <p class="note">Der Weg zwischen Wohnung und Heimwerkstatt zählt in beide Richtungen 0 km. Im Bericht steht er als „Arbeitsweg“.
+    An Tagen nur in der Heimwerkstatt gibt es keine Verpflegungspauschale.
     Gespeicherte Wochen ändern sich erst, wenn du sie neu berechnest.</p>
   <p class="note">Jede Tagesroute beginnt hier und endet {app.settings.roundTrip ? 'hier' : 'an der Endadresse'}. Die Adressen gelten für neu eingelesene
     Wochen; gespeicherte Wochen behalten ihre Adressen (z. B. nach einem Umzug). Für eine einzelne Woche änderst du sie im Reiter
