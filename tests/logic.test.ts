@@ -56,7 +56,7 @@ describe('Sicherung', () => {
     // Einzelner Satz im alten Format wird zu einem Zeitraum.
     const old = parseBackup(JSON.stringify({ app: 'dienstplan-kilometer', hist: {}, settings: { start: '', end: '', kmRate: 0.38, mealAllowance: 15 } }));
     expect(old.settings.rates).toEqual([{ from: '', kmRate: 0.38, mealAllowance: 15 }]);
-    expect(b.book).toEqual(['X']);
+    expect(b.book).toEqual([{ addr: 'X' }]);
     expect(b.leg).toEqual({ 'A > B': { km: 5 } });
     expect(Object.keys(b.hist)).toEqual(['2026-11-30']);
     expect([b.hist['2026-11-30'].start, b.hist['2026-11-30'].end]).toEqual(['A', 'B']);
@@ -145,7 +145,7 @@ describe('Speicher', () => {
     await db.migrateFromLocalStorage(ls);
     const all = await db.loadAll();
     expect(all.settings).toEqual({ ...DEFAULT_SETTINGS, start: 'Home 1', end: 'Home 2', roundTrip: false });
-    expect(all.book).toEqual(['X']);
+    expect(all.book).toEqual([{ addr: 'X' }]);
     // Alte Wochen bekommen einmalig die damaligen Adressen, damit ein späterer Umzug sie nicht ändert.
     expect(all.weeks).toEqual({ '2026-11-30': { ...hist['2026-11-30'], start: 'Home 1', end: 'Home 2' } });
     await db.kvSet('settings', { ...DEFAULT_SETTINGS, start: 'Neu 5', end: 'Neu 5' });

@@ -9,7 +9,7 @@ function cell(v: string): string {
   return /[";\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 }
 
-export function toCsv(rows: DayRow[]): string {
+export function toCsv(rows: DayRow[], label: (addr: string) => string = (a) => a): string {
   const head = ['Datum', 'Wochentag', 'Kilometer', 'Mehr als 8 Std', 'Kilometergeld EUR', 'Verpflegung EUR', 'Summe EUR', 'Route'];
   const lines = [head];
   for (const r of rows) {
@@ -21,7 +21,7 @@ export function toCsv(rows: DayRow[]): string {
       n2(r.kmMoney),
       n2(r.meal),
       n2(r.kmMoney + r.meal),
-      r.route.join(' → '),
+      r.route.map(label).join(' → '),
     ]);
   }
   return '\ufeff' + lines.map((l) => l.map(cell).join(';')).join('\r\n') + '\r\n';

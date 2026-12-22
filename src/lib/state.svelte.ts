@@ -2,11 +2,12 @@
 import * as db from './db';
 import { parseBackup, makeBackup } from './backup';
 import { readLines } from './pdftext';
-import { hasStreet, parse } from './parser';
+import { customers, hasStreet, parse } from './parser';
+import { checkAddress } from './routing';
 import { calculate, mergeWithSaved } from './week';
-import { DEFAULT_SETTINGS, type History, type PlanDay, type Settings } from './types';
-import { dedupeAddresses, matcher } from './address';
-import { mondayKey, plural } from './format';
+import { DEFAULT_SETTINGS, type History, type PlanDay, type ReportRow, type Settings } from './types';
+import { canCheck, editEntry, mergeBook, resolve, respell, sameAddress, withName, type BookEntry } from './address';
+import { mondayKey, plural, shortAddr } from './format';
 import { DEFAULT_CAR, type Car } from './carcost';
 
 export type Tab = 'woche' | 'verlauf' | 'auto' | 'einstellungen';
@@ -15,7 +16,11 @@ export const app = $state({
   ready: false,
   tab: 'woche' as Tab,
   settings: { ...DEFAULT_SETTINGS } as Settings,
-  book: [] as string[],
+  book: [] as BookEntry[],
+  /** Kundennamen aus dem zuletzt eingelesenen Plan. Sie kommen beim Berechnen ins Adressbuch. */
+  planNames: [] as BookEntry[],
+  /** Fortschritt der Adressprüfung, leer wenn keine läuft. */
+  checking: '',
   /** Angaben für die Autokosten. */
   car: { ...DEFAULT_CAR } as Car,
   weeks: {} as History,
@@ -56,8 +61,7 @@ export async function init() {
   try {
     const d = await db.loadAll();
     app.settings = d.settings;
-    app.book = dedupeAddresses(d.book);
-    if (app.book.length !== d.book.length) persist(() => db.kvSet('book', plain(app.book)));
+    app.book = d.book;
     app.weeks = d.weeks;
     app.lastBackup = d.lastBackup;
     app.car = d.car;
@@ -77,16 +81,72 @@ export function saveCar() {
   carTimer = setTimeout(() => persist(() => db.kvSet('car', plain(app.car))), 300);
 }
 
-function addToBook(...addrs: string[]) {
-  const next = dedupeAddresses([...app.book, ...addrs]);
-  if (JSON.stringify(next) === JSON.stringify(app.book)) return;
-  app.book = next;
-  persist(() => db.kvSet('book', plain(app.book)));
+function setBook(book: BookEntry[]) {
+  app.book = book;
+  return persist(() => db.kvSet('book', plain(app.book)));
 }
 
-export function removeFromBook(a: string) {
-  app.book = app.book.filter((b) => b !== a);
-  persist(() => db.kvSet('book', plain(app.book)));
+export const removeFromBook = (addr: string) => setBook(app.book.filter((b) => b.addr !== addr));
+
+/** „Name, Straße 1“ für Berichte und Export. */
+export const placeShort = (addr: string) => withName(app.book, addr, shortAddr(addr));
+export const placeFull = (addr: string) => withName(app.book, addr);
+export const nameRows = (rows: ReportRow[]): ReportRow[] =>
+  rows.map((r) => (r.t === 'leg' && r.a && r.b ? { ...r, from: placeShort(r.a), to: placeShort(r.b) } : r));
+
+/**
+ * Gleicht ungeprüfte Adressen mit OpenStreetMap ab und übernimmt die amtliche Schreibweise.
+ * Ohne Verbindung bleibt der Rest ungeprüft (complete = false).
+ */
+async function checkBook(book: BookEntry[], only: (e: BookEntry) => boolean, step: (text: string) => void) {
+  const out = book.map((e) => ({ ...e }));
+  const todo = out.filter((e) => !e.checked && only(e));
+  for (const [i, e] of todo.entries()) {
+    step(`Prüfe Adresse ${i + 1} von ${todo.length} …`);
+    if (!canCheck(e.addr)) {
+      e.checked = 'no';
+      continue;
+    }
+    try {
+      const official = await checkAddress(e.addr, db.routeCache);
+      if (official && official !== e.addr) await db.copyRoutes(e.addr, official);
+      e.checked = official ? 'ok' : 'no';
+      if (official) e.addr = official;
+    } catch {
+      return { book: out, complete: false };
+    }
+  }
+  return { book: out, complete: true };
+}
+
+/** Übernimmt die Schreibweise des Adressbuchs für die Standardadressen. */
+function respellSettings() {
+  const { start, end } = app.settings;
+  app.settings.start = respell(app.book, start);
+  app.settings.end = respell(app.book, end);
+  if (app.settings.start !== start || app.settings.end !== end) saveSettings();
+}
+
+/** Prüft alle offenen und bisher nicht bestätigten Adressen. false: Verbindung fehlte. */
+export async function checkAll(addr?: string): Promise<boolean> {
+  if (app.checking || app.busy) return true;
+  app.checking = 'Prüfe Adressen …';
+  try {
+    const fresh = plain(app.book).map((e) => (e.checked === 'no' && !addr ? { ...e, checked: undefined } : e));
+    const r = await checkBook(fresh, (e) => !addr || e.addr === addr, (t) => (app.checking = t));
+    // Ohne Verbindung behält der Rest seinen alten Stand.
+    await setBook(mergeBook([], r.book.map((e, i) => ({ ...e, checked: e.checked ?? app.book[i].checked }))));
+    respellSettings();
+    return r.complete;
+  } finally {
+    app.checking = '';
+  }
+}
+
+export async function updateAddress(old: string, addr: string, name: string) {
+  await setBook(editEntry(plain(app.book), old, addr, name));
+  const e = app.book.find((b) => sameAddress(b.addr, addr));
+  if (e && !e.checked) await checkAll(e.addr);
 }
 
 /** Liest einen Dienstplan. Mit expectKey muss das PDF zu dieser gespeicherten Woche gehören. */
@@ -95,7 +155,8 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
   app.reportKey = null;
   say('Dienstplan wird gelesen …');
   try {
-    const nd = parse(await readLines(file));
+    const lines = await readLines(file);
+    const nd = parse(lines);
     if (!nd.some((d) => d.stops.length)) return say('Keine Einsatzorte erkannt. Ist das ein Dienstplan im bekannten Format?', true);
     nd.forEach((d) => (d.orig = d.stops.slice()));
     const key = mondayKey(nd[0].iso);
@@ -103,8 +164,9 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
       return say(`Das PDF gehört zu einer anderen Woche (${nd[0].label.slice(3)}). Bitte das PDF für ${app.weeks[expectKey]?.label} wählen.`, true);
     const changes = mergeWithSaved(nd, app.weeks[key]);
     // Bekannte Adressen in der Schreibweise des Adressbuchs übernehmen, neue untereinander angleichen.
-    const known = matcher(dedupeAddresses([...app.book, ...nd.flatMap((d) => d.stops)]));
-    nd.forEach((d) => (d.stops = d.stops.map(known)));
+    app.planNames = customers(lines).map((c) => ({ ...c, auto: true }));
+    const known = mergeBook(plain(app.book), nd.flatMap((d) => d.stops).map((addr) => ({ addr })));
+    nd.forEach((d) => (d.stops = d.stops.map((s) => resolve(known, s))));
     app.days = nd;
     setPlanRoute(app.weeks[key]?.start, app.weeks[key]?.end);
     const n = nd.reduce((a, d) => a + d.stops.length, 0);
@@ -127,13 +189,14 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
 export function setPlanRoute(start = app.settings.start, end = app.settings.end) {
   app.planStart = start;
   app.planEnd = end;
-  app.planRoundTrip = !end.trim() || end.trim() === start.trim();
+  app.planRoundTrip = !end.trim() || sameAddress(end.trim(), start.trim());
 }
 
 export function openWeek(key: string) {
   const w = app.weeks[key];
   if (!w?.plan) return;
   app.days = w.plan.map((d) => ({ ...d, stops: d.stops.slice(), orig: (d.orig ?? []).slice() }));
+  app.planNames = [];
   setPlanRoute(w.start, w.end);
   app.reportKey = null;
   app.tab = 'woche';
@@ -146,8 +209,8 @@ export function showReport(key: string) {
 }
 
 export async function calc() {
-  const start = app.planStart.trim() || app.settings.start.trim();
-  const end = app.planRoundTrip ? start : app.planEnd.trim() || app.settings.end.trim();
+  let start = app.planStart.trim() || app.settings.start.trim();
+  let end = app.planRoundTrip ? start : app.planEnd.trim() || app.settings.end.trim();
   if (!start || !end) return say('Bitte die Start- und Endadresse für diese Woche eintragen.', true);
   // Beim ersten Mal die Adressen auch als Standard übernehmen.
   if (!app.settings.start.trim()) {
@@ -158,11 +221,18 @@ export async function calc() {
   }
   app.busy = true;
   try {
-    // Auch von Hand eingetippte Adressen angleichen. Die Schreibweise der Startadresse bleibt.
-    const known = matcher([...dedupeAddresses([...app.book, ...app.days.flatMap((d) => d.stops)]), end, start]);
-    const days = plain(app.days).map((d) => ({ ...d, stops: d.stops.map(known) }));
-    const { key, week } = await calculate(days, start, known(end), db.routeCache, (t) => say(t));
-    addToBook(start, end, ...week.plan!.flatMap((d) => d.stops));
+    // Adressen angleichen und neue prüfen. Ins Adressbuch kommen sie erst, wenn die Berechnung klappt.
+    const stops = plain(app.days).flatMap((d) => d.stops).filter((s) => s.trim());
+    let book = mergeBook(plain(app.book), [...stops, start, end].map((addr) => ({ addr })));
+    book = mergeBook(book, plain(app.planNames).filter((n) => stops.some((s) => sameAddress(resolve(book, s), resolve(book, n.addr)))));
+    const used = new Set([...stops.map((s) => resolve(book, s)), respell(book, start), respell(book, end)]);
+    book = mergeBook([], (await checkBook(book, (e) => used.has(e.addr), say)).book);
+    start = respell(book, start);
+    end = respell(book, end);
+    const days = plain(app.days).map((d) => ({ ...d, stops: d.stops.map((s) => resolve(book, s)) }));
+    const { key, week } = await calculate(days, start, end, db.routeCache, (t) => say(t));
+    await setBook(book);
+    respellSettings();
     app.weeks[key] = week;
     app.reportKey = key;
     const ok = await persist(() => db.saveWeek(key, plain(week)));
@@ -201,7 +271,7 @@ export async function importBackup(text: string, confirm: (weeks: number, replac
   const replaced = keys.filter((k) => app.weeks[k]).length;
   if (!confirm(keys.length, replaced)) return null;
   Object.assign(app.weeks, b.hist);
-  addToBook(...b.book);
+  setBook(mergeBook(plain(app.book), b.book));
   if (!app.settings.start && !app.settings.end) {
     app.settings.start = b.settings.start;
     app.settings.end = b.settings.end;
