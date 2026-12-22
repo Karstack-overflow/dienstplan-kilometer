@@ -37,6 +37,14 @@ function dayRoute(d: PlanDay, start: string, end: string): string[] {
   return [start, ...stops, end];
 }
 
+/** Weg zwischen Wohnung (Start oder Ende) und Arbeitsstätte, in beide Richtungen. */
+export function isCommute(a: string, b: string, start: string, end: string, workplace: string): boolean {
+  if (!workplace.trim() || sameAddress(a, b)) return false;
+  const home = (x: string) => sameAddress(x, start) || sameAddress(x, end);
+  const work = (x: string) => sameAddress(x, workplace);
+  return (home(a) && work(b)) || (work(a) && home(b));
+}
+
 export interface CalcResult {
   key: string;
   week: Week;
@@ -48,6 +56,7 @@ export async function calculate(
   end: string,
   cache: RouteCache,
   progress: (text: string) => void = () => {},
+  workplace = '',
 ): Promise<CalcResult> {
   const act = days.filter((d) => d.stops.some((s) => s.trim()));
   if (!act.length) throw new Error('Keine Adressen zum Berechnen vorhanden.');
@@ -59,9 +68,10 @@ export async function calculate(
     let sum = 0;
     for (let i = 0; i < route.length - 1; i++) {
       progress(`Berechne ${d.label}: Strecke ${i + 1} von ${route.length - 1} …`);
-      const { km } = await leg(route[i], route[i + 1], cache, true);
+      const commute = isCommute(route[i], route[i + 1], start, end, workplace);
+      const km = commute ? 0 : (await leg(route[i], route[i + 1], cache, true)).km;
       sum += km;
-      rows.push({ t: 'leg', day: i ? '' : d.label, from: shortAddr(route[i]), to: shortAddr(route[i + 1]), km, a: route[i], b: route[i + 1], iso: d.iso });
+      rows.push({ t: 'leg', day: i ? '' : d.label, from: shortAddr(route[i]), to: shortAddr(route[i + 1]), km, a: route[i], b: route[i + 1], iso: d.iso, ...(commute ? { commute } : {}) });
     }
     rows.push({ t: 'sub', day: '', from: 'Summe ' + d.label, to: d.gt8 ? '> 8 Std' : '', km: sum, iso: d.iso });
     total += sum;
