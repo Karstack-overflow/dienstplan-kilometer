@@ -1,4 +1,5 @@
 // Wochenlogik: Abgleich mit gespeicherten Wochen und Kilometerberechnung.
+import { addressKey, sameAddress } from './address';
 import { mondayKey, shortAddr } from './format';
 import { leg, type RouteCache } from './routing';
 import type { DayRecord, PlanDay, ReportRow, Week } from './types';
@@ -19,7 +20,7 @@ export function mergeWithSaved(nd: PlanDay[], saved: Week | undefined): string[]
       continue;
     }
     const orig = o.orig ?? [];
-    if (JSON.stringify(orig) === JSON.stringify(d.stops)) d.stops = o.stops.slice();
+    if (JSON.stringify(orig.map(addressKey)) === JSON.stringify(d.stops.map(addressKey))) d.stops = o.stops.slice();
     else
       changes.push(
         d.label + ': ' + (orig.length === d.stops.length ? 'Adressen geändert' : `geändert (${orig.length} → ${d.stops.length} Einsatzorte)`),
@@ -32,7 +33,7 @@ export function mergeWithSaved(nd: PlanDay[], saved: Week | undefined): string[]
 
 /** Route eines Tages: Start, Einsatzorte (ohne direkte Wiederholungen), Ende. */
 function dayRoute(d: PlanDay, start: string, end: string): string[] {
-  const stops = d.stops.map((s) => s.trim()).filter(Boolean).filter((a, i, r) => i === 0 || a !== r[i - 1]);
+  const stops = d.stops.map((s) => s.trim()).filter(Boolean).filter((a, i, r) => i === 0 || !sameAddress(a, r[i - 1]));
   return [start, ...stops, end];
 }
 
