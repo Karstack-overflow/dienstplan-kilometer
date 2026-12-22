@@ -5,6 +5,7 @@ import { readLines } from './pdftext';
 import { hasStreet, parse } from './parser';
 import { calculate, mergeWithSaved } from './week';
 import { DEFAULT_SETTINGS, type History, type PlanDay, type Settings } from './types';
+import { dedupeAddresses, matcher } from './address';
 import { mondayKey, plural } from './format';
 import { DEFAULT_CAR, type Car } from './carcost';
 
@@ -55,7 +56,8 @@ export async function init() {
   try {
     const d = await db.loadAll();
     app.settings = d.settings;
-    app.book = d.book;
+    app.book = dedupeAddresses(d.book);
+    if (app.book.length !== d.book.length) persist(() => db.kvSet('book', plain(app.book)));
     app.weeks = d.weeks;
     app.lastBackup = d.lastBackup;
     app.car = d.car;
@@ -76,15 +78,9 @@ export function saveCar() {
 }
 
 function addToBook(...addrs: string[]) {
-  let changed = false;
-  for (const a of addrs.map((x) => x.trim())) {
-    if (a && !app.book.includes(a)) {
-      app.book.push(a);
-      changed = true;
-    }
-  }
-  if (!changed) return;
-  app.book.sort((x, y) => x.localeCompare(y, 'de'));
+  const next = dedupeAddresses([...app.book, ...addrs]);
+  if (JSON.stringify(next) === JSON.stringify(app.book)) return;
+  app.book = next;
   persist(() => db.kvSet('book', plain(app.book)));
 }
 
@@ -106,6 +102,9 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
     if (expectKey && key !== expectKey)
       return say(`Das PDF gehört zu einer anderen Woche (${nd[0].label.slice(3)}). Bitte das PDF für ${app.weeks[expectKey]?.label} wählen.`, true);
     const changes = mergeWithSaved(nd, app.weeks[key]);
+    // Bekannte Adressen in der Schreibweise des Adressbuchs übernehmen, neue untereinander angleichen.
+    const known = matcher(dedupeAddresses([...app.book, ...nd.flatMap((d) => d.stops)]));
+    nd.forEach((d) => (d.stops = d.stops.map(known)));
     app.days = nd;
     setPlanRoute(app.weeks[key]?.start, app.weeks[key]?.end);
     const n = nd.reduce((a, d) => a + d.stops.length, 0);
@@ -159,7 +158,10 @@ export async function calc() {
   }
   app.busy = true;
   try {
-    const { key, week } = await calculate(plain(app.days), start, end, db.routeCache, (t) => say(t));
+    // Auch von Hand eingetippte Adressen angleichen. Die Schreibweise der Startadresse bleibt.
+    const known = matcher([...dedupeAddresses([...app.book, ...app.days.flatMap((d) => d.stops)]), end, start]);
+    const days = plain(app.days).map((d) => ({ ...d, stops: d.stops.map(known) }));
+    const { key, week } = await calculate(days, start, known(end), db.routeCache, (t) => say(t));
     addToBook(start, end, ...week.plan!.flatMap((d) => d.stops));
     app.weeks[key] = week;
     app.reportKey = key;
