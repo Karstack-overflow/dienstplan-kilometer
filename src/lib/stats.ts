@@ -37,10 +37,12 @@ export function allDays(hist: History, s: Pick<Settings, 'rates' | 'start' | 'en
       const rate = rateFor(s.rates, d.iso);
       rows.push({
         ...d,
+        // Zählt nur Tage mit Anspruch auf Verpflegung, damit Anzahl und Betrag zusammenpassen.
+        gt8: d.gt8 && !d.noMeal,
         week,
         route: plan ? [start, ...plan.stops, end].filter(Boolean) : [],
         kmMoney: round2(d.km * rate.kmRate),
-        meal: d.gt8 ? rate.mealAllowance : 0,
+        meal: d.gt8 && !d.noMeal ? rate.mealAllowance : 0,
       });
     }
   }

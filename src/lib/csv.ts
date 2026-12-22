@@ -17,7 +17,7 @@ export function toCsv(rows: DayRow[], label: (addr: string) => string = (a) => a
       isoToDe(r.iso),
       WD[new Date(r.iso + 'T00:00:00Z').getUTCDay()],
       n2(r.km),
-      r.gt8 ? 'ja' : 'nein',
+      r.gt8 || r.noMeal ? 'ja' : 'nein',
       n2(r.kmMoney),
       n2(r.meal),
       n2(r.kmMoney + r.meal),
