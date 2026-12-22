@@ -129,6 +129,16 @@ describe('Woche', () => {
     expect((await run(K, W)).total).toBe(20);
     expect((await run(K)).total).toBe(20);
   });
+  test('nur Heimwerkstatt: keine Verpflegung', async () => {
+    const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async () => ({ km: 10, line: '' }), setLeg: async () => {} };
+    const H = 'Wohnweg 1, 12345 Ort', W = 'Werkstraße 2, 12345 Ort', K = 'Kundenweg 3, 12345 Ort';
+    const day = (iso: string, stops: string[], gt8 = true) => ({ iso, label: 'Mo ' + iso, gt8, stops });
+    const { key, week } = await calculate([day('2026-12-07', [W]), day('2026-12-08', [W, K]), day('2026-12-09', [W], false)], H, H, cache, undefined, 'Werkstr. 2, 12345 Ort');
+    expect(week.days.map((d) => [d.gt8, !!d.noMeal])).toEqual([[true, true], [true, false], [false, false]]);
+    const rows = allDays({ [key]: week }, S);
+    expect(rows.map((r) => r.meal)).toEqual([0, 14, 0]);
+    expect(totals(rows).long).toBe(1);
+  });
   test('Berechnung mit Cache', async () => {
     const legs = new Map<string, Leg>([['H > A', { km: 5, line: '' }], ['A > H', { km: 6, line: '' }]]);
     const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async (k) => legs.get(k), setLeg: async () => {} };

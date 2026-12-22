@@ -24,6 +24,8 @@ export interface DayRecord {
   label: string;
   km: number;
   gt8: boolean;
+  /** Über 8 Std, aber nur in der Heimwerkstatt: keine Verpflegungspauschale. */
+  noMeal?: boolean;
 }
 
 /** Eine Zeile im Wochenreport. */
