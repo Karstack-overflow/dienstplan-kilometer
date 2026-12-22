@@ -92,7 +92,7 @@ export const removeFromBook = (addr: string) => setBook(app.book.filter((b) => b
 export const placeShort = (addr: string) => withName(app.book, addr, shortAddr(addr));
 export const placeFull = (addr: string) => withName(app.book, addr);
 export const nameRows = (rows: ReportRow[]): ReportRow[] =>
-  rows.map((r) => (r.t === 'leg' && r.a && r.b ? { ...r, from: placeShort(r.a), to: placeShort(r.b) } : r));
+  rows.map((r) => (r.t === 'leg' && r.a && r.b ? { ...r, from: placeShort(r.a), to: placeShort(r.b) + (r.commute ? ' (Arbeitsweg)' : '') } : r));
 
 /**
  * Gleicht ungeprüfte Adressen mit OpenStreetMap ab und übernimmt die amtliche Schreibweise.
@@ -121,10 +121,11 @@ async function checkBook(book: BookEntry[], only: (e: BookEntry) => boolean, ste
 
 /** Übernimmt die Schreibweise des Adressbuchs für die Standardadressen. */
 function respellSettings() {
-  const { start, end } = app.settings;
+  const { start, end, workplace } = app.settings;
   app.settings.start = respell(app.book, start);
   app.settings.end = respell(app.book, end);
-  if (app.settings.start !== start || app.settings.end !== end) saveSettings();
+  app.settings.workplace = respell(app.book, workplace);
+  if (app.settings.start !== start || app.settings.end !== end || app.settings.workplace !== workplace) saveSettings();
 }
 
 /** Prüft alle offenen und bisher nicht bestätigten Adressen. false: Verbindung fehlte. */
@@ -230,7 +231,7 @@ export async function calc() {
     start = respell(book, start);
     end = respell(book, end);
     const days = plain(app.days).map((d) => ({ ...d, stops: d.stops.map((s) => resolve(book, s)) }));
-    const { key, week } = await calculate(days, start, end, db.routeCache, (t) => say(t));
+    const { key, week } = await calculate(days, start, end, db.routeCache, (t) => say(t), resolve(book, app.settings.workplace));
     await setBook(book);
     respellSettings();
     app.weeks[key] = week;
@@ -276,6 +277,7 @@ export async function importBackup(text: string, confirm: (weeks: number, replac
     app.settings.start = b.settings.start;
     app.settings.end = b.settings.end;
     app.settings.roundTrip = b.settings.roundTrip;
+    app.settings.workplace ||= b.settings.workplace;
   }
   // Autokosten nur übernehmen, solange hier noch nichts eingetragen ist.
   const carUnset = JSON.stringify(plain(app.car)) === JSON.stringify(DEFAULT_CAR);
