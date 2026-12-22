@@ -2,6 +2,7 @@
   import { app, saveSettings, exportBackup, importBackup } from '../lib/state.svelte';
   import { fmtEur, isoToDe, plural } from '../lib/format';
   import { normalizeRates, rateFor, until } from '../lib/rates';
+  import { sameAddress } from '../lib/address';
   import { shareFile } from '../lib/share';
   import AddressBook from './AddressBook.svelte';
 
@@ -78,7 +79,7 @@
 </script>
 
 <section class="card">
-  <h2>Wohnadresse</h2>
+  <h2>Wohnadresse und Heimwerkstatt</h2>
   <datalist id="book-s">{#each app.book as e (e.addr)}<option value={e.addr}>{e.name}</option>{/each}</datalist>
   <label for="start">Start der Fahrten</label>
   <input id="start" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.start} onchange={setStart} />
@@ -88,6 +89,13 @@
     <label for="end">Ende der Fahrten</label>
     <input id="end" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.end} onchange={saveSettings} />
   {/if}
+  <label for="workplace">Heimwerkstatt (optional)</label>
+  <input id="workplace" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.workplace} onchange={saveSettings} />
+  {#if app.settings.workplace.trim() && sameAddress(app.settings.workplace, app.settings.start)}
+    <p class="note err">Wohnadresse und Heimwerkstatt sind gleich. Trage oben deine Wohnung ein, sonst wird kein Arbeitsweg erkannt.</p>
+  {/if}
+  <p class="note">Der Weg zwischen Wohnung und Heimwerkstatt zählt in beide Richtungen 0 km. Im Bericht steht er als „Arbeitsweg“.
+    Gespeicherte Wochen ändern sich erst, wenn du sie neu berechnest.</p>
   <p class="note">Jede Tagesroute beginnt hier und endet {app.settings.roundTrip ? 'hier' : 'an der Endadresse'}. Die Adressen gelten für neu eingelesene
     Wochen; gespeicherte Wochen behalten ihre Adressen (z. B. nach einem Umzug). Für eine einzelne Woche änderst du sie im Reiter
     „Woche“ – bei gespeicherten Wochen über „Öffnen“ im Verlauf.</p>
