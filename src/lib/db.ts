@@ -1,6 +1,7 @@
 // Speicherung in IndexedDB. Beim ersten Start werden die Daten der alten Version aus localStorage übernommen.
 import { openDB, type IDBPDatabase } from 'idb';
 import { DEFAULT_SETTINGS, normalizeSettings, type History, type Leg, type Settings, type Week } from './types';
+import { normalizeBook, type BookEntry } from './address';
 import type { RouteCache } from './routing';
 import { ratesFromSettings } from './rates';
 import { normalizeCar, type Car } from './carcost';
@@ -58,9 +59,23 @@ export const routeCache: RouteCache = {
   setLeg: async (k, v) => void (await db()).put('legs', v, k),
 };
 
+/** Neue Schreibweise derselben Adresse: gespeicherte Position und Strecken mitnehmen. */
+export async function copyRoutes(from: string, to: string) {
+  const [geo, legs] = await Promise.all([loadGeo(), loadLegs()]);
+  if (geo[from] && !geo[to]) await mergeGeo({ [to]: geo[from] });
+  const add: Record<string, Leg> = {};
+  for (const [k, v] of Object.entries(legs)) {
+    const ends = k.split(' > ');
+    if (!ends.includes(from)) continue;
+    const key = ends.map((e) => (e === from ? to : e)).join(' > ');
+    if (!legs[key]) add[key] = v;
+  }
+  await mergeLegs(add);
+}
+
 export interface Loaded {
   settings: Settings;
-  book: string[];
+  book: BookEntry[];
   weeks: History;
   lastBackup: string | null;
   car: Car;
@@ -71,7 +86,7 @@ export async function loadAll(): Promise<Loaded> {
   await stampWeekAddresses();
   const [settings, book, weeks, lastBackup, car] = await Promise.all([
     kvGet<Settings>('settings'),
-    kvGet<string[]>('book'),
+    kvGet<unknown>('book'),
     loadWeeks(),
     kvGet<string>('lastBackup'),
     kvGet<unknown>('car'),
@@ -80,7 +95,7 @@ export async function loadAll(): Promise<Loaded> {
   const s = settings ?? DEFAULT_SETTINGS;
   return {
     settings: normalizeSettings(s, ratesFromSettings(s)),
-    book: book ?? [],
+    book: normalizeBook(book),
     weeks,
     lastBackup: lastBackup ?? null,
     car: normalizeCar(car),

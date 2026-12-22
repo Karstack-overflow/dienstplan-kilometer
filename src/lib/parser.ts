@@ -138,6 +138,21 @@ function hasDurationColumn(lines: string[]): boolean {
   return lines.slice(0, first < 0 ? lines.length : first).some((l) => /\bDauer\b/i.test(l));
 }
 
+// Zeile über der Adresse: Position, Auftragsnummer, Name, Uhrzeit.
+const CUSTOMER = /^\d{1,2}\s+\d{5,}\s+(.+?)\s+\d\d:\d\d(?!\d)/;
+
+/** Adressen mit dem Kundennamen aus der Zeile darüber. Ein Eintrag je Auftrag. */
+export function customers(lines: string[]): { addr: string; name: string }[] {
+  if (!hasDurationColumn(lines)) return [];
+  return lines.flatMap((line, i) => {
+    const name = lines[i - 1]?.match(CUSTOMER)?.[1];
+    // „Begutacht. nach §19“ ist eine Tätigkeit, kein Name.
+    if (!name || /§/.test(name)) return [];
+    const addr = addressFrom(line, lines[i - 1], lines[i + 1], lines[i + 2]);
+    return addr && hasStreet(addr) ? [{ addr, name }] : [];
+  });
+}
+
 export function parse(lines: string[]): PlanDay[] {
   const durations = hasDurationColumn(lines);
   const out: PlanDay[] = [];

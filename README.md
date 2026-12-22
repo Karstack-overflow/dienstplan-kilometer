@@ -10,7 +10,7 @@ Die App läuft im Browser, auch offline und als App-Symbol auf dem Handy. Es gib
 
 **Dienstplan und Strecken**
 - **Dienstplan einlesen:** Tage, Einsatzorte und Dienstzeiten werden aus dem PDF erkannt. Einsatzorte ohne Straße sind rot markiert und lassen sich korrigieren.
-- **Adressen angleichen:** Verschiedene Schreibweisen derselben Adresse („Hauptstr. 2“, „Hauptstraße 2“) werden zusammengefasst. Andere Hausnummern bleiben getrennt.
+- **Adressbuch:** Verschiedene Schreibweisen derselben Adresse („Hauptstr. 2“, „Hauptstraße 2“) werden zusammengefasst und mit OpenStreetMap abgeglichen, die amtliche Schreibweise wird übernommen. Kundennamen kommen aus dem Dienstplan, wenn an der Adresse nur ein Kunde steht. Adressen und Namen lassen sich bearbeiten; neue Pläne nutzen die Korrektur.
 - **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen. Eine Spalte „Dauer“ (Ankunft plus Dauer, Pausen mit eigener Dauerzeile) wird berücksichtigt.
 - **Wohnadresse, Start und Ende pro Woche:** In den Einstellungen reicht die Wohnadresse mit dem Haken „Fahrten enden wieder hier“. Für einzelne Wochen lassen sich Start und Ende über „ändern“ anpassen. Gespeicherte Wochen behalten ihre Adressen, auch nach einem Umzug.
 - **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und einer **Karte** der Tagesroute.
@@ -41,7 +41,7 @@ Die App läuft im Browser, auch offline und als App-Symbol auf dem Handy. Es gib
 
 ## Datenschutz
 
-- Der Dienstplan wird nur auf dem Gerät gelesen und nirgends hochgeladen.
+- Der Dienstplan wird nur auf dem Gerät gelesen und nirgends hochgeladen. Auch Kundennamen bleiben dort.
 - Für die Strecken sendet die App Adressen an [Nominatim](https://nominatim.org/) und Koordinaten an [OSRM](https://project-osrm.org/), beide aus dem OpenStreetMap-Umfeld. Die Karte lädt Kartenbilder von tile.openstreetmap.org. Ergebnisse werden zwischengespeichert, damit dieselbe Strecke nur einmal angefragt wird.
 - Gespeichert wird in IndexedDB im Browser. Daten der früheren Version aus localStorage werden beim ersten Start übernommen.
 
@@ -64,7 +64,7 @@ npm run build    # fertige App in dist/
 | Datei oder Ordner | Inhalt |
 |---|---|
 | `src/lib/pdftext.ts`, `parser.ts` | Text aus dem PDF lesen; Tage, Adressen und Dienstzeiten erkennen |
-| `src/lib/address.ts` | Gleiche Adressen in verschiedenen Schreibweisen erkennen |
+| `src/lib/address.ts` | Adressbuch: Schreibweisen, Korrekturen und Namen |
 | `src/lib/routing.ts`, `week.ts` | Adresssuche, Streckenberechnung und Wochenreport |
 | `src/lib/rates.ts`, `stats.ts` | Pauschalen mit Zeitraum, Auswertungen pro Tag, Monat und Jahr |
 | `src/lib/reports.ts`, `csv.ts` | PDF-Berichte und CSV-Export |
