@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { app, saveSettings, removeFromBook, exportBackup, importBackup } from '../lib/state.svelte';
+  import { app, saveSettings, exportBackup, importBackup } from '../lib/state.svelte';
   import { fmtEur, isoToDe, plural } from '../lib/format';
   import { normalizeRates, rateFor, until } from '../lib/rates';
   import { shareFile } from '../lib/share';
+  import AddressBook from './AddressBook.svelte';
 
   let backupStatus = $state({ text: '', err: false });
   let fileInput: HTMLInputElement;
@@ -78,7 +79,7 @@
 
 <section class="card">
   <h2>Wohnadresse</h2>
-  <datalist id="book-s">{#each app.book as a (a)}<option value={a}></option>{/each}</datalist>
+  <datalist id="book-s">{#each app.book as e (e.addr)}<option value={e.addr}>{e.name}</option>{/each}</datalist>
   <label for="start">Start der Fahrten</label>
   <input id="start" type="text" list="book-s" placeholder="Straße Nr., PLZ Ort" bind:value={app.settings.start} onchange={setStart} />
   <label class="chk"><input id="roundtrip" type="checkbox" checked={app.settings.roundTrip} onchange={(e) => setRoundTrip(e.currentTarget.checked)} />
@@ -141,21 +142,12 @@
   {#if backupStatus.text}<p class={["note", { err: backupStatus.err }]} role="status">{backupStatus.text}</p>{/if}
 </section>
 
-<section class="card">
-  <details>
-    <summary><h2 class="inline">Gespeicherte Adressen ({app.book.length})</h2></summary>
-    {#each app.book as a (a)}
-      <div class="bk"><span class="grow">{a}</span><button class="ghost danger" aria-label="{a} löschen" onclick={() => removeFromBook(a)}>Löschen</button></div>
-    {:else}
-      <p class="note">Noch keine Adressen gespeichert. Sie werden nach einer Berechnung automatisch abgelegt und beim Tippen vorgeschlagen.</p>
-    {/each}
-  </details>
-</section>
+<AddressBook />
 
 <section class="card">
   <h2>Datenschutz und Dienste</h2>
   <p class="note" style="margin-top:0">Der Dienstplan wird nur auf deinem Gerät gelesen. Für die Strecken sendet die App die Adressen an die
-    Adresssuche Nominatim und die Koordinaten an den Routendienst OSRM (beide OpenStreetMap). Die Karte lädt Kartenbilder von
+    Adresssuche Nominatim und die Koordinaten an den Routendienst OSRM (beide OpenStreetMap). Kundennamen bleiben auf deinem Gerät. Die Karte lädt Kartenbilder von
     tile.openstreetmap.org. Arbeitest du mit Adressen von Kundinnen, Kunden oder Patienten, kläre bitte vorher mit deinem
     Arbeitgeber, ob das erlaubt ist.</p>
 </section>
@@ -168,7 +160,4 @@
   .rates input[type=date] { padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
   .inline-label { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ink); font-size: 1rem; }
   .until { display: block; margin-top: 4px; }
-  summary { cursor: pointer; }
-  .inline { display: inline; }
-  .bk { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 4px 0; }
 </style>
