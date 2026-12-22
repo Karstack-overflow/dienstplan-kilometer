@@ -10,6 +10,7 @@ Die App läuft im Browser, auch offline und als App-Symbol auf dem Handy. Es gib
 
 **Dienstplan und Strecken**
 - **Dienstplan einlesen:** Tage, Einsatzorte und Dienstzeiten werden aus dem PDF erkannt. Einsatzorte ohne Straße sind rot markiert und lassen sich korrigieren.
+- **Adressen angleichen:** Verschiedene Schreibweisen derselben Adresse („Hauptstr. 2“, „Hauptstraße 2“) werden zusammengefasst. Andere Hausnummern bleiben getrennt.
 - **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen. Eine Spalte „Dauer“ (Ankunft plus Dauer, Pausen mit eigener Dauerzeile) wird berücksichtigt.
 - **Wohnadresse, Start und Ende pro Woche:** In den Einstellungen reicht die Wohnadresse mit dem Haken „Fahrten enden wieder hier“. Für einzelne Wochen lassen sich Start und Ende über „ändern“ anpassen. Gespeicherte Wochen behalten ihre Adressen, auch nach einem Umzug.
 - **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und einer **Karte** der Tagesroute.
@@ -63,6 +64,7 @@ npm run build    # fertige App in dist/
 | Datei oder Ordner | Inhalt |
 |---|---|
 | `src/lib/pdftext.ts`, `parser.ts` | Text aus dem PDF lesen; Tage, Adressen und Dienstzeiten erkennen |
+| `src/lib/address.ts` | Gleiche Adressen in verschiedenen Schreibweisen erkennen |
 | `src/lib/routing.ts`, `week.ts` | Adresssuche, Streckenberechnung und Wochenreport |
 | `src/lib/rates.ts`, `stats.ts` | Pauschalen mit Zeitraum, Auswertungen pro Tag, Monat und Jahr |
 | `src/lib/reports.ts`, `csv.ts` | PDF-Berichte und CSV-Export |
