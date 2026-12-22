@@ -117,6 +117,18 @@ describe('Woche', () => {
     expect(mergeWithSaved(changed, saved)).toEqual(['Mo 30.11.2026: geändert (1 → 2 Einsatzorte)', 'Di 01.12.2026: neu']);
     expect(mergeWithSaved(same, undefined)).toBeNull();
   });
+  test('Arbeitsweg zählt in beide Richtungen 0 km', async () => {
+    const asked: string[] = [];
+    const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async (k) => (asked.push(k), { km: 10, line: '' }), setLeg: async () => {} };
+    const H = 'Wohnweg 1, 12345 Ort', W = 'Werkstraße 2, 12345 Ort', K = 'Kundenweg 3, 12345 Ort';
+    const day = (iso: string, ...stops: string[]) => ({ iso, label: 'Mo ' + iso, gt8: false, stops });
+    const run = async (...stops: string[]) => (await calculate([day('2026-12-07', ...stops)], H, H, cache, undefined, 'Werkstr. 2, 12345 Ort')).week;
+    expect((await run(W)).total).toBe(0);
+    expect(asked).toEqual([]);
+    expect((await run(W, K)).rows!.filter((r) => r.t === 'leg').map((r) => [r.km, !!r.commute])).toEqual([[0, true], [10, false], [10, false]]);
+    expect((await run(K, W)).total).toBe(20);
+    expect((await run(K)).total).toBe(20);
+  });
   test('Berechnung mit Cache', async () => {
     const legs = new Map<string, Leg>([['H > A', { km: 5, line: '' }], ['A > H', { km: 6, line: '' }]]);
     const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async (k) => legs.get(k), setLeg: async () => {} };

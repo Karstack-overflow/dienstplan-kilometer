@@ -37,6 +37,8 @@ export interface ReportRow {
   a?: string;
   b?: string;
   iso?: string;
+  /** Arbeitsweg, zählt 0 km. */
+  commute?: boolean;
 }
 
 /** Eine gespeicherte Woche. Der Schlüssel ist das Datum des Montags (YYYY-MM-DD). */
@@ -59,6 +61,8 @@ export interface Settings {
   end: string;
   /** Fahrten enden wieder an der Startadresse. */
   roundTrip: boolean;
+  /** Heimwerkstatt (Arbeitsstätte). Der Weg von und zur Wohnung zählt 0 km. */
+  workplace: string;
   /** Kilometergeld und Verpflegungspauschale mit Gültigkeitszeitraum. */
   rates: RatePeriod[];
 }
@@ -67,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   start: '',
   end: '',
   roundTrip: true,
+  workplace: '',
   rates: [{ ...DEFAULT_RATE }],
 };
 
@@ -74,8 +79,9 @@ export const DEFAULT_SETTINGS: Settings = {
 export function normalizeSettings(s: Partial<Settings>, rates: RatePeriod[]): Settings {
   const start = typeof s.start === 'string' ? s.start : '';
   const end = typeof s.end === 'string' ? s.end : '';
+  const workplace = typeof s.workplace === 'string' ? s.workplace : '';
   const roundTrip = typeof s.roundTrip === 'boolean' ? s.roundTrip : !end.trim() || end.trim() === start.trim();
-  return { start, end: roundTrip ? start : end, roundTrip, rates };
+  return { start, end: roundTrip ? start : end, roundTrip, workplace, rates };
 }
 
 /** Zwischengespeicherte Strecke: Kilometer und (optional) Linienverlauf für die Karte. */

@@ -13,6 +13,7 @@ Die App läuft im Browser, auch offline und als App-Symbol auf dem Handy. Es gib
 - **Adressbuch:** Verschiedene Schreibweisen derselben Adresse („Hauptstr. 2“, „Hauptstraße 2“) werden zusammengefasst und mit OpenStreetMap abgeglichen, die amtliche Schreibweise wird übernommen. Kundennamen kommen aus dem Dienstplan, wenn an der Adresse nur ein Kunde steht. Adressen und Namen lassen sich bearbeiten; neue Pläne nutzen die Korrektur.
 - **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen. Eine Spalte „Dauer“ (Ankunft plus Dauer, Pausen mit eigener Dauerzeile) wird berücksichtigt.
 - **Wohnadresse, Start und Ende pro Woche:** In den Einstellungen reicht die Wohnadresse mit dem Haken „Fahrten enden wieder hier“. Für einzelne Wochen lassen sich Start und Ende über „ändern“ anpassen. Gespeicherte Wochen behalten ihre Adressen, auch nach einem Umzug.
+- **Arbeitsweg:** Ist eine Heimwerkstatt eingetragen, zählt der Weg zwischen Wohnung und Heimwerkstatt in beide Richtungen 0 km.
 - **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und einer **Karte** der Tagesroute.
 
 **Auswertung**
