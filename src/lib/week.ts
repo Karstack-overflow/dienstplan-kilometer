@@ -45,6 +45,12 @@ export function isCommute(a: string, b: string, start: string, end: string, work
   return (home(a) && work(b)) || (work(a) && home(b));
 }
 
+/** Tag, an dem nur die Heimwerkstatt angefahren wird. */
+export function onlyWorkplace(stops: string[], workplace: string): boolean {
+  const s = stops.filter((x) => x.trim());
+  return !!workplace.trim() && s.length > 0 && s.every((x) => sameAddress(x, workplace));
+}
+
 export interface CalcResult {
   key: string;
   week: Week;
@@ -73,9 +79,10 @@ export async function calculate(
       sum += km;
       rows.push({ t: 'leg', day: i ? '' : d.label, from: shortAddr(route[i]), to: shortAddr(route[i + 1]), km, a: route[i], b: route[i + 1], iso: d.iso, ...(commute ? { commute } : {}) });
     }
-    rows.push({ t: 'sub', day: '', from: 'Summe ' + d.label, to: d.gt8 ? '> 8 Std' : '', km: sum, iso: d.iso });
+    const noMeal = !!d.gt8 && onlyWorkplace(d.stops, workplace);
+    rows.push({ t: 'sub', day: '', from: 'Summe ' + d.label, to: d.gt8 ? '> 8 Std' + (noMeal ? ', Heimwerkstatt: keine Verpflegung' : '') : '', km: sum, iso: d.iso });
     total += sum;
-    recs.push({ iso: d.iso, label: d.label, km: sum, gt8: !!d.gt8 });
+    recs.push({ iso: d.iso, label: d.label, km: sum, gt8: !!d.gt8, ...(noMeal ? { noMeal } : {}) });
   }
   const first = act[0].label.slice(3);
   const last = act[act.length - 1].label.slice(3);
