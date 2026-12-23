@@ -68,7 +68,7 @@
     <p class="note">Für diese Woche sind keine Einzelstrecken gespeichert. Öffne sie und berechne sie erneut, um sie zu sehen.</p>
   {/if}
   <p class="note">Strecken nach OpenStreetMap-Routing (schnellste Route mit dem Auto). Start: {week.start ?? app.settings.start} · Ende: {week.end ?? app.settings.end}</p>
-  <div class="row no-print" style="margin-top:12px">
+  <div class="row no-print mt">
     <button onclick={pdf}>PDF erstellen / teilen</button>
   </div>
 </section>

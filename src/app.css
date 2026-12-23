@@ -39,8 +39,11 @@ button.ghost:hover { background: var(--bg); }
 button.danger { background: transparent; color: var(--err); }
 :focus-visible { outline: 3px solid #7fc4b8; outline-offset: 2px; }
 .note { color: var(--mut); font-size: .875rem; margin: 6px 0 0; }
+h2 + .note { margin-top: 0; }
 .err { color: var(--err); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mt { margin-top: 10px; }
+.mb { margin-bottom: 10px; }
 .grow { flex: 1 1 auto; }
 .tw { position: relative; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; font-size: .95rem; }

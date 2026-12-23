@@ -96,7 +96,7 @@
       </div>
       <p class="note">Gezählt sind Tage, an denen die erste Fahrt von zu Hause zum Dienstsitz ging. Das ist für die Steuererklärung gedacht und
         nicht im Kilometergeld enthalten. Fahrten vom Kunden zum Dienstsitz zählen als Reisekosten.</p>
-      <div class="row" style="margin-top:8px"><button class="sec" onclick={exportTrips}>Fahrten zum Dienstsitz {year} (PDF)</button></div>
+      <div class="row mt"><button class="sec" onclick={exportTrips}>Fahrten zum Dienstsitz {year} (PDF)</button></div>
     {:else if !app.settings.workplaces.some((w) => w.addr.trim())}
       <p class="note">Trage unter „Einstellungen“ deinen Dienstsitz ein, dann werden die Fahrten von zu Hause dorthin für die Steuer gezählt.</p>
     {:else if !trips.stale.length}
@@ -116,7 +116,7 @@
       </select>
       <button onclick={exportMonth}>Monatsreport (PDF)</button>
     </div>
-    <div class="row" style="margin-top:8px">
+    <div class="row mt">
       <button class="sec" onclick={exportYear}>Jahresübersicht {year} (PDF)</button>
       <button class="sec" onclick={exportCsv}>Alle Fahrten {year} (Excel/CSV)</button>
     </div>

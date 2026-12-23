@@ -224,7 +224,7 @@
     Variable Kosten werden nach gefahrenen km, Fixkosten nach dem km-Anteil auf dienstlich und privat verteilt.
     Die steuerliche Behandlung bitte bei Bedarf separat prüfen.
   </p>
-  <div class="row" style="margin-top:12px"><button onclick={exportPdf}>Autokosten {year} (PDF)</button></div>
+  <div class="row mt"><button onclick={exportPdf}>Autokosten {year} (PDF)</button></div>
   {#if status.text}<p class={['note', { err: status.err }]} role="status">{status.text}</p>{/if}
 </section>
 
