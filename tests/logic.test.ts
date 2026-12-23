@@ -4,11 +4,11 @@ import { makeBackup, parseBackup } from '../src/lib/backup';
 import { DEFAULT_CAR } from '../src/lib/carcost';
 import { toCsv } from '../src/lib/csv';
 import { mondayKey } from '../src/lib/format';
-import { decodePolyline, leg, type RouteCache } from '../src/lib/routing';
+import { decodePolyline, driveTime, leg, type RouteCache } from '../src/lib/routing';
 import { allDays, byMonth, totals } from '../src/lib/stats';
 import { DEFAULT_SETTINGS, normalizeSettings, type History, type Leg } from '../src/lib/types';
 import { commutes } from '../src/lib/commute';
-import { calculate, mergeWithSaved, onlyWorkplace, planRange } from '../src/lib/week';
+import { calculate, combinePlans, mergeWithSaved, onlyWorkplace, planRange } from '../src/lib/week';
 import * as db from '../src/lib/db';
 
 const S = { ...DEFAULT_SETTINGS, start: 'Home 1, 12345 Berlin', end: 'Home 1, 12345 Berlin' };
@@ -86,6 +86,14 @@ describe('Routing', () => {
   test('Polyline wird entschlüsselt', () => {
     expect(decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@')).toEqual([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
   });
+  test('Fahrzeit wird für alte Einträge nachgeladen, Kilometer bleiben', async () => {
+    const legs = new Map<string, Leg>([['A > B', { km: 11, line: 'alt' }]]);
+    const cache: RouteCache = { getGeo: async () => [8, 50], setGeo: async () => {}, getLeg: async (k) => legs.get(k), setLeg: async (k, v) => void legs.set(k, v) };
+    const fetcher = (async () => new Response(JSON.stringify({ routes: [{ distance: 12345, duration: 1510, geometry: 'abc' }] }))) as typeof fetch;
+    expect(await driveTime('A', 'B', cache, fetcher)).toBe(25);
+    expect(legs.get('A > B')).toEqual({ km: 11, min: 25, line: 'abc' });
+    expect(await driveTime('A', 'A', cache, fetcher)).toBe(0);
+  });
   test('Strecke aus dem Netz, danach aus dem Cache', async () => {
     const legs = new Map<string, Leg>();
     const geo = new Map<string, [number, number]>([['A', [13, 52]], ['B', [13.1, 52.1]]]);
@@ -125,20 +133,54 @@ describe('Woche', () => {
     const day = (iso: string, stop: string, gt8 = false) => ({ iso, label: iso, gt8, stops: [stop], orig: [stop] });
     const saved = { label: '', total: 0, days: [], plan: [day('2026-12-07', 'A'), day('2026-12-08', 'B'), day('2026-12-09', 'C')] };
     const part = [day('2026-12-08', 'X')];
-    expect(mergeWithSaved(part, saved, ['2026-12-08', '2026-12-08'])).toEqual(['2026-12-08: Adressen geändert']);
+    expect(mergeWithSaved(part, saved, [['2026-12-08', '2026-12-08']])).toEqual(['2026-12-08: Adressen geändert']);
     expect(part.map((d) => d.stops[0])).toEqual(['A', 'X', 'C']);
     const full = [day('2026-12-08', 'B')];
-    expect(mergeWithSaved(full, saved, ['2026-12-07', '2026-12-12'])).toEqual(['2026-12-07: entfällt', '2026-12-09: entfällt']);
+    expect(mergeWithSaved(full, saved, [['2026-12-07', '2026-12-12']])).toEqual(['2026-12-07: entfällt', '2026-12-09: entfällt']);
   });
   test('Neue Dienstzeit ersetzt den Vorschlag, aber keinen Haken von Hand', () => {
     const shift = (minutes: number) => ({ start: '08:00', end: '', minutes });
     const day = (gt8: boolean, minutes: number) => ({ iso: '2026-12-07', label: 'Mo', gt8, stops: ['A'], orig: ['A'], shift: shift(minutes) });
     const merge = (old: ReturnType<typeof day>) => {
       const next = [day(true, 540)];
-      return [mergeWithSaved(next, { label: '', total: 0, days: [], plan: [old] }), next[0].gt8];
+      return [mergeWithSaved(next, { plan: [old] }), next[0].gt8];
     };
     expect(merge(day(false, 450))).toEqual([['Mo: jetzt über 8 Std'], true]);
     expect(merge(day(false, 500))).toEqual([[], false]);
+  });
+  test('Mehrere Pläne für eine Woche: der zuletzt gedruckte gilt', () => {
+    const day = (iso: string, stop: string) => ({ iso, label: iso, gt8: false, stops: [stop], orig: [stop] });
+    const older = { days: [day('2026-12-07', 'A'), day('2026-12-08', 'B')], printed: '2026-12-01 08:00', range: planRange('P-20261207-20261212.pdf') };
+    const newer = { days: [day('2026-12-08', 'X')], printed: '2026-12-07 15:00', range: planRange('P-20261208.pdf') };
+    const r = combinePlans([newer, older]);
+    expect(r.days.map((d) => d.stops[0])).toEqual(['A', 'X']);
+    expect(older.days[1].stops).toEqual(['B']);
+    // Gespeicherte Korrekturen bleiben, auch wenn der ältere Plan noch einmal dabei ist.
+    const saved = { plan: [{ ...day('2026-12-08', 'X'), stops: ['X korrigiert'] }, day('2026-12-07', 'A')] };
+    expect(mergeWithSaved(r.days, saved, r.ranges)).toEqual([]);
+    expect(r.days[1].stops).toEqual(['X korrigiert']);
+    expect(combinePlans([older, { ...newer, range: null }]).ranges).toEqual([]);
+  });
+  test('Fahrzeit zählt zur Abwesenheit, der Arbeitsweg nicht', async () => {
+    const H = 'Wohnweg 1, 12345 Ort', W = 'Werkstraße 2, 12345 Ort', K = 'Kundenweg 3, 12345 Ort';
+    const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async () => ({ km: 10, min: 20, line: '' }), setLeg: async () => {} };
+    const day = (minutes: number, gt8: boolean, stops: string[], away?: number) =>
+      ({ iso: '2026-12-07', label: 'Mo 07.12.2026', gt8, stops, shift: { start: '08:00', end: '', minutes }, ...(away ? { away } : {}) });
+    const run = async (d: ReturnType<typeof day>, meal = false, c = cache) => {
+      const p = (await calculate([d], H, H, c, undefined, [{ addr: W, meal }])).week.plan![0];
+      return [p.away, p.gt8];
+    };
+    expect(await run(day(480, false, [K]))).toEqual([520, true]);
+    expect(await run(day(430, false, [K]))).toEqual([470, false]);
+    expect(await run(day(480, false, [W, K]))).toEqual([500, true]);
+    expect(await run(day(480, false, [W]))).toEqual([480, false]);
+    expect(await run(day(480, false, [W], undefined), true)).toEqual([520, true]);
+    // Von Hand geändert: bleibt.
+    expect(await run(day(480, false, [K], 520))).toEqual([520, false]);
+    expect(await run(day(420, true, [K]))).toEqual([460, true]);
+    // Fahrzeit nicht abrufbar: Vorschlag aus der Dienstzeit.
+    const old = { ...cache, getLeg: async () => ({ km: 10, line: '' }), getGeo: async () => { throw new Error('offline'); } };
+    expect(await run(day(480, false, [K]), false, old)).toEqual([undefined, false]);
   });
   test('Arbeitsweg zählt in beide Richtungen 0 km', async () => {
     const asked: string[] = [];

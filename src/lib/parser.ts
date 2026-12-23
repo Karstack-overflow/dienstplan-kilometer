@@ -103,6 +103,15 @@ export function customers(lines: string[]): { addr: string; name: string }[] {
   });
 }
 
+/** Druckdatum aus dem Kopf des Plans als sortierbarer Text, leer wenn es fehlt. */
+export function printedAt(lines: string[]): string {
+  for (const l of lines) {
+    const m = l.match(/^Dienstplan\b.*\s(\d\d)\.(\d\d)\.(20\d\d) (\d\d:\d\d(?::\d\d)?)$/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]} ${m[4]}`;
+  }
+  return '';
+}
+
 export function parse(lines: string[]): PlanDay[] {
   lines = modernize(lines);
   const durations = hasDurationColumn(lines);
@@ -131,7 +140,7 @@ export function parse(lines: string[]): PlanDay[] {
   });
   out.forEach((d, i) => {
     d.shift = (durations ? shiftFromJobs : shiftFrom)(dayLines[i]);
-    d.gt8 = isLong(d.shift);
+    d.gt8 = isLong(d);
   });
   return out;
 }

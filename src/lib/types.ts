@@ -16,6 +16,8 @@ export interface PlanDay {
   /** Einsatzorte, wie sie im PDF standen (zum Erkennen von Änderungen). */
   orig?: string[];
   shift?: Shift | null;
+  /** Abwesenheit in Minuten: Dienstzeit mit An- und Abfahrt. Steht nach dem Berechnen fest. */
+  away?: number;
 }
 
 /** Ergebnis eines Fahrtages, wie es im Verlauf gespeichert wird. */
@@ -99,5 +101,7 @@ export function normalizeSettings(s: Partial<Settings> & { workplace?: unknown }
 /** Zwischengespeicherte Strecke: Kilometer und (optional) Linienverlauf für die Karte. */
 export interface Leg {
   km: number;
+  /** Fahrzeit in Minuten, laut OpenStreetMap ohne Stau. */
+  min?: number;
   line?: string;
 }

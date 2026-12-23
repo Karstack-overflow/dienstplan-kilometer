@@ -1,6 +1,6 @@
 // Alle Namen und Adressen in diesen Tests sind erfunden.
 import { describe, expect, test } from 'vitest';
-import { customers, hasStreet, parse } from '../src/lib/parser';
+import { customers, hasStreet, parse, printedAt } from '../src/lib/parser';
 import { shiftFrom } from '../src/lib/shift';
 
 const stopsOf = (...lines: string[]) => parse(['Mo 07.12.2026 Frühdienst', ...lines])[0].stops;
@@ -213,6 +213,11 @@ describe('Tourenplan ohne Datum an den Tagen', () => {
       ['Fr 01.01.2027', [], null, false],
       ['Sa 02.01.2027', [], null, false],
     ]);
+  });
+  test('Druckdatum aus dem Kopf', () => {
+    expect(printedAt(old)).toBe('2026-12-18 13:19:16');
+    expect(printedAt(['x', 'Dienstplan 50.Wo. für Erika Muster (12345) 01.12.2026 17:58'])).toBe('2026-12-01 17:58');
+    expect(printedAt(['Mo 07.12.2026'])).toBe('');
   });
   test('Kundennamen', () => {
     expect(customers(old).map((c) => c.name)).toEqual(['Firma Beispiel', 'Muster GmbH & Co. KG', 'Station Beispiel', 'Station Nord']);

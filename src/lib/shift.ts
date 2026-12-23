@@ -6,8 +6,8 @@ const TIME = '([01]?\\d|2[0-3]):([0-5]\\d)';
 const RANGE = new RegExp(`(?<![\\d:.])${TIME}\\s*(?:-|–|bis)\\s*${TIME}(?![\\d:])`, 'g');
 const CLOCK = new RegExp(`(?<![\\d:.])${TIME}(?![\\d:])`, 'g');
 
-/** Mehr als 8 Stunden Dienst. */
-export const isLong = (s: Shift | null) => !!s && s.minutes > 8 * 60;
+/** Vorschlag für „> 8 Std“: nach der Abwesenheit mit Fahrzeit, vor dem Berechnen nur nach der Dienstzeit. */
+export const isLong = (d: { shift?: Shift | null; away?: number }) => !!d.shift && (d.away ?? d.shift.minutes) > 8 * 60;
 
 type Interval = [from: number, to: number];
 const minutes = (h: string, m: string) => Number(h) * 60 + Number(m);

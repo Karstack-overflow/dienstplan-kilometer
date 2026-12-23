@@ -2,9 +2,9 @@
 import * as db from './db';
 import { parseBackup, makeBackup } from './backup';
 import { readLines } from './pdftext';
-import { customers, hasStreet, parse } from './parser';
-import { checkAddress } from './routing';
-import { calculate, mergeWithSaved, planRange } from './week';
+import { customers, hasStreet, parse, printedAt } from './parser';
+import { checkAddress, NotFound } from './routing';
+import { calculate, combinePlans, mergeWithSaved, planRange, type PlanFile } from './week';
 import { DEFAULT_SETTINGS, type History, type PlanDay, type ReportRow, type Settings } from './types';
 import { canCheck, editEntry, mergeBook, resolve, respell, sameAddress, sameSite, withName, type BookEntry } from './address';
 import { mondayKey, plural, shortAddr } from './format';
@@ -35,14 +35,14 @@ export const app = $state({
   planRoundTrip: true,
   /** Schlüssel der Woche, deren Bericht gerade angezeigt wird. */
   reportKey: null as string | null,
-  msg: { text: 'Das PDF wird nur auf deinem Gerät gelesen.', err: false },
+  msg: { text: 'PDFs werden nur auf deinem Gerät gelesen.', err: false, list: [] as string[] },
   busy: false,
 });
 
 const plain = <T>(v: T): T => $state.snapshot(v) as T;
 
-export function say(text: string, err = false) {
-  app.msg = { text, err };
+export function say(text: string, err = false, list: string[] = []) {
+  app.msg = { text, err, list };
 }
 
 /** Führt eine Speicheraktion aus. Schlägt sie fehl, erscheint ein dauerhafter Hinweis. */
@@ -164,35 +164,57 @@ function alignWorkplaces(days: PlanDay[]): string {
   return n ? ` Bei ${plural(n, 'Fahrt', 'Fahrten')} zum Dienstsitz stand eine andere PLZ im Plan, sie wurde angepasst.` : '';
 }
 
-/** Liest einen Dienstplan. Mit expectKey muss das PDF zu dieser gespeicherten Woche gehören. */
+interface LoadedPlan extends PlanFile {
+  names: BookEntry[];
+}
+
+async function readPlan(file: File): Promise<LoadedPlan> {
+  const lines = await readLines(file);
+  const days = parse(lines);
+  if (!days.length) throw new Error('Keine Tage erkannt. Ist das ein Dienstplan im bekannten Format?');
+  days.forEach((d) => (d.orig = d.stops.slice()));
+  return { days, printed: printedAt(lines), range: planRange(file.name), names: customers(lines).map((c) => ({ ...c, auto: true })) };
+}
+
+const weekOf = (p: LoadedPlan) => mondayKey(p.days[0].iso);
+
+/** Führt die Pläne einer Woche zusammen, gleicht sie mit der gespeicherten Woche ab und vereinheitlicht die Adressen. */
+function prepareWeek(key: string, plans: LoadedPlan[]) {
+  const { days, ranges } = combinePlans(plans);
+  const changes = mergeWithSaved(days, app.weeks[key] && plain(app.weeks[key]), ranges);
+  // Bekannte Adressen in der Schreibweise des Adressbuchs übernehmen, neue untereinander angleichen.
+  const known = mergeBook(plain(app.book), days.flatMap((d) => d.stops).map((addr) => ({ addr })));
+  days.forEach((d) => (d.stops = d.stops.map((s) => resolve(known, s))));
+  const aligned = alignWorkplaces(days);
+  return {
+    days,
+    changes,
+    aligned,
+    stops: days.reduce((a, d) => a + d.stops.length, 0),
+    noStreet: days.reduce((a, d) => a + d.stops.filter((x) => !hasStreet(x)).length, 0),
+  };
+}
+
+/** Liest einen Dienstplan zum Prüfen ein. Mit expectKey muss das PDF zu dieser gespeicherten Woche gehören. */
 export async function loadPdf(file: File, expectKey: string | null = null) {
+  if (app.busy) return;
   app.tab = 'woche';
   app.reportKey = null;
   say('Dienstplan wird gelesen …');
   try {
-    const lines = await readLines(file);
-    const nd = parse(lines);
-    if (!nd.length) return say('Keine Tage erkannt. Ist das ein Dienstplan im bekannten Format?', true);
-    if (!nd.some((d) => d.stops.length)) return say(`Im Plan ab ${nd[0].label} stehen keine Einsatzorte, zum Beispiel wegen Urlaub. Es gibt nichts zu berechnen.` + (app.weeks[mondayKey(nd[0].iso)] ? ' Die Woche ist schon gespeichert. Gilt sie nicht mehr, ändere oder lösche sie im Verlauf.' : ''));
-    nd.forEach((d) => (d.orig = d.stops.slice()));
-    const key = mondayKey(nd[0].iso);
+    const plan = await readPlan(file);
+    const key = weekOf(plan);
     if (expectKey && key !== expectKey)
-      return say(`Das PDF gehört zu einer anderen Woche (${nd[0].label.slice(3)}). Bitte das PDF für ${app.weeks[expectKey]?.label} wählen.`, true);
-    const changes = mergeWithSaved(nd, app.weeks[key], planRange(file.name));
-    // Bekannte Adressen in der Schreibweise des Adressbuchs übernehmen, neue untereinander angleichen.
-    app.planNames = customers(lines).map((c) => ({ ...c, auto: true }));
-    const known = mergeBook(plain(app.book), nd.flatMap((d) => d.stops).map((addr) => ({ addr })));
-    nd.forEach((d) => (d.stops = d.stops.map((s) => resolve(known, s))));
-    const aligned = alignWorkplaces(nd);
-    app.days = nd;
+      return say(`Das PDF gehört zu einer anderen Woche (${plan.days[0].label.slice(3)}). Bitte das PDF für ${app.weeks[expectKey]?.label} wählen.`, true);
+    const { days, changes, aligned, stops, noStreet } = prepareWeek(key, [plan]);
+    if (!stops)
+      return say(`Im Plan ab ${days[0].label} stehen keine Einsatzorte, zum Beispiel wegen Urlaub oder Bereitschaft. Es gibt nichts zu berechnen.` +
+        (app.weeks[key] ? ' Die Woche ist schon gespeichert. Gilt sie nicht mehr, ändere oder lösche sie im Verlauf.' : ''));
+    app.planNames = plan.names;
+    app.days = days;
     setPlanRoute(app.weeks[key]?.start, app.weeks[key]?.end);
-    const n = nd.reduce((a, d) => a + d.stops.length, 0);
-    let t = `${plural(n, 'Einsatzort', 'Einsatzorte')} an ${plural(nd.filter((d) => d.stops.length).length, 'Tag', 'Tagen')} erkannt.`;
-    const noStreet = nd.reduce((a, d) => a + d.stops.filter((x) => !hasStreet(x)).length, 0);
-    t += aligned;
+    let t = `${plural(stops, 'Einsatzort', 'Einsatzorte')} an ${plural(days.filter((d) => d.stops.length).length, 'Tag', 'Tagen')} erkannt.` + aligned;
     if (noStreet) t += ` Bei ${plural(noStreet, 'Einsatzort', 'Einsatzorten')} fehlt die Straße – bitte prüfen (rot markiert).`;
-    const long = nd.filter((d) => d.gt8).length;
-    if (long && !changes) t += ` ${plural(long, 'Tag', 'Tage')} über 8 Stunden anhand der Dienstzeiten vorgemerkt.`;
     if (changes)
       t += ' Diese Woche war bereits gespeichert. ' +
         (changes.length ? 'Änderungen im Dienstplan: ' + changes.join('; ') + '.' : 'Der Dienstplan ist unverändert.') +
@@ -200,6 +222,72 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
     say(t);
   } catch (e) {
     say('PDF konnte nicht gelesen werden: ' + (e as Error).message, true);
+  }
+}
+
+/** Liest mehrere Dienstpläne ein und berechnet und speichert jede Woche. */
+export async function loadPdfs(files: File[]) {
+  if (app.busy || !files.length) return;
+  if (files.length === 1) return loadPdf(files[0]);
+  app.tab = 'woche';
+  if (!app.settings.start.trim()) return say('Bitte zuerst unter „Einstellungen“ deine Wohnadresse eintragen. Danach kannst du mehrere PDFs auf einmal einlesen.', true);
+  app.busy = true;
+  app.reportKey = null;
+  app.days = [];
+  // Viele neue Adressen dauern einige Minuten. Solange soll das Handy nicht einschlafen.
+  const lock = await navigator.wakeLock?.request('screen').catch(() => undefined);
+  const notes: string[] = [];
+  let saved = 0;
+  let empty = 0;
+  let stopped = '';
+  try {
+    const byWeek = new Map<string, LoadedPlan[]>();
+    for (const [i, f] of files.entries()) {
+      say(`Lese PDF ${i + 1} von ${files.length} …`);
+      try {
+        const p = await readPlan(f);
+        byWeek.set(weekOf(p), [...(byWeek.get(weekOf(p)) ?? []), p]);
+      } catch (e) {
+        notes.push(`${f.name}: ${(e as Error).message}`);
+      }
+    }
+    const weeks = [...byWeek].sort(([a], [b]) => a.localeCompare(b));
+    for (const [i, [key, plans]] of weeks.entries()) {
+      const old = app.weeks[key];
+      const w = prepareWeek(key, plans);
+      const label = 'Woche ab ' + w.days[0].label;
+      if (!w.stops) {
+        empty++;
+        if (old) notes.push(`${label}: Im neuen Plan stehen keine Einsatzorte. Die gespeicherte Woche ist unverändert, bitte prüfen.`);
+        continue;
+      }
+      const start = old?.start || app.settings.start.trim();
+      const end = old?.end || app.settings.end.trim() || start;
+      try {
+        const r = await computeWeek(w.days, plans.flatMap((p) => p.names), start, end, (t) => say(`Woche ${i + 1} von ${weeks.length}: ${t}`));
+        if (!r.ok) {
+          stopped = 'Der Speicher ist voll oder gesperrt.';
+          break;
+        }
+        saved++;
+        if (w.changes?.length) notes.push(`${label}: ${w.changes.join('; ')}`);
+        if (w.noStreet) notes.push(`${label}: Bei ${plural(w.noStreet, 'Einsatzort', 'Einsatzorten')} fehlt die Straße.`);
+      } catch (e) {
+        if (!(e instanceof NotFound)) {
+          stopped = (e as Error).message;
+          break;
+        }
+        notes.push(`${label}: nicht gespeichert. ${e.message}. Bitte dieses PDF einzeln einlesen und die Adresse korrigieren.`);
+      }
+    }
+    const done = `${plural(saved, 'Woche', 'Wochen')} berechnet und im Verlauf gespeichert` + (empty ? `, ${empty} ohne Einsatzorte.` : '.');
+    if (stopped) say(`Abgebrochen: ${stopped} ${done} Lies die PDFs später noch einmal ein, bekannte Strecken gehen dann schnell.`, true, notes);
+    else say(`Fertig: ${done}` + (notes.length ? ' Bitte ansehen:' : ''), false, notes);
+  } catch (e) {
+    say((e as Error).message, true, notes);
+  } finally {
+    app.busy = false;
+    lock?.release().catch(() => {});
   }
 }
 
@@ -227,9 +315,26 @@ export function showReport(key: string) {
   app.tab = 'woche';
 }
 
+/** Prüft neue Adressen, berechnet die Woche und speichert sie. Ins Adressbuch kommt nur, was sich berechnen lässt. */
+async function computeWeek(plan: PlanDay[], names: BookEntry[], start: string, end: string, step: (text: string) => void) {
+  const stops = plan.flatMap((d) => d.stops).filter((s) => s.trim());
+  let book = mergeBook(plain(app.book), [...stops, start, end].map((addr) => ({ addr })));
+  book = mergeBook(book, names.filter((n) => stops.some((s) => sameAddress(resolve(book, s), resolve(book, n.addr)))));
+  const used = new Set([...stops.map((s) => resolve(book, s)), respell(book, start), respell(book, end)]);
+  book = mergeBook([], (await checkBook(book, (e) => used.has(e.addr), step)).book);
+  const days = plan.map((d) => ({ ...d, stops: d.stops.map((s) => resolve(book, s)) }));
+  const workplaces = app.settings.workplaces.map((w) => ({ ...w, addr: resolve(book, w.addr) }));
+  const { key, week } = await calculate(days, respell(book, start), respell(book, end), db.routeCache, step, workplaces);
+  await setBook(book);
+  respellSettings();
+  app.weeks[key] = week;
+  return { key, week, ok: await persist(() => db.saveWeek(key, plain(week))) };
+}
+
+/** Berechnet die Woche, die gerade bearbeitet wird. */
 export async function calc() {
-  let start = app.planStart.trim() || app.settings.start.trim();
-  let end = app.planRoundTrip ? start : app.planEnd.trim() || app.settings.end.trim();
+  const start = app.planStart.trim() || app.settings.start.trim();
+  const end = app.planRoundTrip ? start : app.planEnd.trim() || app.settings.end.trim();
   if (!start || !end) return say('Bitte die Start- und Endadresse für diese Woche eintragen.', true);
   // Beim ersten Mal die Adressen auch als Standard übernehmen.
   if (!app.settings.start.trim()) {
@@ -240,21 +345,13 @@ export async function calc() {
   }
   app.busy = true;
   try {
-    // Adressen angleichen und neue prüfen. Ins Adressbuch kommen sie erst, wenn die Berechnung klappt.
-    const stops = plain(app.days).flatMap((d) => d.stops).filter((s) => s.trim());
-    let book = mergeBook(plain(app.book), [...stops, start, end].map((addr) => ({ addr })));
-    book = mergeBook(book, plain(app.planNames).filter((n) => stops.some((s) => sameAddress(resolve(book, s), resolve(book, n.addr)))));
-    const used = new Set([...stops.map((s) => resolve(book, s)), respell(book, start), respell(book, end)]);
-    book = mergeBook([], (await checkBook(book, (e) => used.has(e.addr), say)).book);
-    start = respell(book, start);
-    end = respell(book, end);
-    const days = plain(app.days).map((d) => ({ ...d, stops: d.stops.map((s) => resolve(book, s)) }));
-    const { key, week } = await calculate(days, start, end, db.routeCache, (t) => say(t), app.settings.workplaces.map((w) => ({ ...w, addr: resolve(book, w.addr) })));
-    await setBook(book);
-    respellSettings();
-    app.weeks[key] = week;
+    const { key, week, ok } = await computeWeek(plain(app.days), plain(app.planNames), start, end, (t) => say(t));
+    // Haken und Abwesenheit im Plan zeigen, wie sie gespeichert sind.
+    for (const p of week.plan ?? []) {
+      const d = app.days.find((x) => x.iso === p.iso);
+      if (d) [d.gt8, d.away] = [p.gt8, p.away];
+    }
     app.reportKey = key;
-    const ok = await persist(() => db.saveWeek(key, plain(week)));
     if (ok) say(`Fertig: ${week.total.toLocaleString('de-DE', { maximumFractionDigits: 1 })} km. Die Woche ist im Verlauf gespeichert.`);
     else say('Berechnet, aber die Woche konnte nicht gespeichert werden – bitte Sicherung exportieren.', true);
   } catch (e) {
