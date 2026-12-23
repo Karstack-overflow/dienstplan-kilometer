@@ -8,7 +8,7 @@ import { decodePolyline, leg, type RouteCache } from '../src/lib/routing';
 import { allDays, byMonth, totals } from '../src/lib/stats';
 import { DEFAULT_SETTINGS, normalizeSettings, type History, type Leg } from '../src/lib/types';
 import { commutes } from '../src/lib/commute';
-import { calculate, mergeWithSaved, onlyWorkplace } from '../src/lib/week';
+import { calculate, mergeWithSaved, onlyWorkplace, planRange } from '../src/lib/week';
 import * as db from '../src/lib/db';
 
 const S = { ...DEFAULT_SETTINGS, start: 'Home 1, 12345 Berlin', end: 'Home 1, 12345 Berlin' };
@@ -117,6 +117,28 @@ describe('Woche', () => {
     const changed = [{ iso: '2026-11-30', label: 'Mo 30.11.2026', gt8: false, stops: ['A', 'B'] }, { iso: '2026-12-01', label: 'Di 01.12.2026', gt8: false, stops: ['C'] }];
     expect(mergeWithSaved(changed, saved)).toEqual(['Mo 30.11.2026: geändert (1 → 2 Einsatzorte)', 'Di 01.12.2026: neu']);
     expect(mergeWithSaved(same, undefined)).toBeNull();
+  });
+  test('Plan für einen Teil der Woche lässt die anderen Tage stehen', () => {
+    expect(planRange('TourPlan-1234-Muster-20261207-20261212.pdf')).toEqual(['2026-12-07', '2026-12-12']);
+    expect(planRange('TourPlan-1234-Muster-20261208.pdf')).toEqual(['2026-12-08', '2026-12-08']);
+    expect(planRange('Dienstplan.1234.20260102131915.pdf')).toBeNull();
+    const day = (iso: string, stop: string, gt8 = false) => ({ iso, label: iso, gt8, stops: [stop], orig: [stop] });
+    const saved = { label: '', total: 0, days: [], plan: [day('2026-12-07', 'A'), day('2026-12-08', 'B'), day('2026-12-09', 'C')] };
+    const part = [day('2026-12-08', 'X')];
+    expect(mergeWithSaved(part, saved, ['2026-12-08', '2026-12-08'])).toEqual(['2026-12-08: Adressen geändert']);
+    expect(part.map((d) => d.stops[0])).toEqual(['A', 'X', 'C']);
+    const full = [day('2026-12-08', 'B')];
+    expect(mergeWithSaved(full, saved, ['2026-12-07', '2026-12-12'])).toEqual(['2026-12-07: entfällt', '2026-12-09: entfällt']);
+  });
+  test('Neue Dienstzeit ersetzt den Vorschlag, aber keinen Haken von Hand', () => {
+    const shift = (minutes: number) => ({ start: '08:00', end: '', minutes });
+    const day = (gt8: boolean, minutes: number) => ({ iso: '2026-12-07', label: 'Mo', gt8, stops: ['A'], orig: ['A'], shift: shift(minutes) });
+    const merge = (old: ReturnType<typeof day>) => {
+      const next = [day(true, 540)];
+      return [mergeWithSaved(next, { label: '', total: 0, days: [], plan: [old] }), next[0].gt8];
+    };
+    expect(merge(day(false, 450))).toEqual([['Mo: jetzt über 8 Std'], true]);
+    expect(merge(day(false, 500))).toEqual([[], false]);
   });
   test('Arbeitsweg zählt in beide Richtungen 0 km', async () => {
     const asked: string[] = [];

@@ -4,7 +4,7 @@ import { parseBackup, makeBackup } from './backup';
 import { readLines } from './pdftext';
 import { customers, hasStreet, parse } from './parser';
 import { checkAddress } from './routing';
-import { calculate, mergeWithSaved } from './week';
+import { calculate, mergeWithSaved, planRange } from './week';
 import { DEFAULT_SETTINGS, type History, type PlanDay, type ReportRow, type Settings } from './types';
 import { canCheck, editEntry, mergeBook, resolve, respell, sameAddress, sameSite, withName, type BookEntry } from './address';
 import { mondayKey, plural, shortAddr } from './format';
@@ -172,12 +172,13 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
   try {
     const lines = await readLines(file);
     const nd = parse(lines);
-    if (!nd.some((d) => d.stops.length)) return say('Keine Einsatzorte erkannt. Ist das ein Dienstplan im bekannten Format?', true);
+    if (!nd.length) return say('Keine Tage erkannt. Ist das ein Dienstplan im bekannten Format?', true);
+    if (!nd.some((d) => d.stops.length)) return say(`Im Plan ab ${nd[0].label} stehen keine Einsatzorte, zum Beispiel wegen Urlaub. Es gibt nichts zu berechnen.` + (app.weeks[mondayKey(nd[0].iso)] ? ' Die Woche ist schon gespeichert. Gilt sie nicht mehr, ändere oder lösche sie im Verlauf.' : ''));
     nd.forEach((d) => (d.orig = d.stops.slice()));
     const key = mondayKey(nd[0].iso);
     if (expectKey && key !== expectKey)
       return say(`Das PDF gehört zu einer anderen Woche (${nd[0].label.slice(3)}). Bitte das PDF für ${app.weeks[expectKey]?.label} wählen.`, true);
-    const changes = mergeWithSaved(nd, app.weeks[key]);
+    const changes = mergeWithSaved(nd, app.weeks[key], planRange(file.name));
     // Bekannte Adressen in der Schreibweise des Adressbuchs übernehmen, neue untereinander angleichen.
     app.planNames = customers(lines).map((c) => ({ ...c, auto: true }));
     const known = mergeBook(plain(app.book), nd.flatMap((d) => d.stops).map((addr) => ({ addr })));

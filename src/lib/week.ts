@@ -2,14 +2,29 @@
 import { addressKey, sameAddress } from './address';
 import { mondayKey, shortAddr } from './format';
 import { leg, type RouteCache } from './routing';
+import { isLong } from './shift';
 import type { DayRecord, PlanDay, ReportRow, Week, Workplace } from './types';
+
+export type DateRange = [from: string, to: string];
+
+/** Zeitraum aus dem Dateinamen, z. B. „TourPlan-20261207-20261212.pdf“. Ein einzelnes Datum steht für einen Tag. */
+export function planRange(fileName: string): DateRange | null {
+  const m = fileName.match(/(?<!\d)(20\d\d)(\d\d)(\d\d)(?:-(20\d\d)(\d\d)(\d\d))?(?!\d)/);
+  if (!m) return null;
+  const from = `${m[1]}-${m[2]}-${m[3]}`;
+  return [from, m[4] ? `${m[4]}-${m[5]}-${m[6]}` : from];
+}
+
+/** Adressen zum Vergleichen, ohne direkte Wiederholungen. */
+const routeKey = (stops: string[]) => stops.map(addressKey).filter((k, i, r) => k !== r[i - 1]).join('|');
 
 /**
  * Gleicht einen neu eingelesenen Plan mit der gespeicherten Woche ab.
- * Unveränderte Tage übernehmen die Korrekturen von früher, „> 8 Std“ bleibt wie gespeichert.
+ * Unveränderte Tage übernehmen die Korrekturen von früher, auch „> 8 Std“.
+ * Gilt der Plan nur für einen Teil der Woche (range), bleiben die übrigen gespeicherten Tage erhalten.
  * Gibt die Liste der Änderungen zurück, oder null, wenn die Woche noch nicht gespeichert war.
  */
-export function mergeWithSaved(nd: PlanDay[], saved: Week | undefined): string[] | null {
+export function mergeWithSaved(nd: PlanDay[], saved: Week | undefined, range: DateRange | null = null): string[] | null {
   if (!saved?.plan) return null;
   const old = new Map(saved.plan.map((d) => [d.iso, d]));
   const changes: string[] = [];
@@ -20,14 +35,25 @@ export function mergeWithSaved(nd: PlanDay[], saved: Week | undefined): string[]
       continue;
     }
     const orig = o.orig ?? [];
-    if (JSON.stringify(orig.map(addressKey)) === JSON.stringify(d.stops.map(addressKey))) d.stops = o.stops.slice();
-    else
+    if (routeKey(orig) === routeKey(d.stops)) {
+      d.stops = o.stops.slice();
+      // Der Haken bleibt, wenn er von Hand gesetzt wurde. War er nur der Vorschlag aus dem Plan, gilt der neue.
+      const suggested = o.shift && !!o.gt8 === isLong(o.shift);
+      if (d.shift && suggested && d.gt8 !== !!o.gt8) changes.push(d.label + (d.gt8 ? ': jetzt über 8 Std' : ': nicht mehr über 8 Std'));
+      else d.gt8 = !!o.gt8;
+    } else {
       changes.push(
         d.label + ': ' + (orig.length === d.stops.length ? 'Adressen geändert' : `geändert (${orig.length} → ${d.stops.length} Einsatzorte)`),
       );
-    d.gt8 = !!o.gt8;
+      if (!d.shift) d.gt8 = !!o.gt8;
+    }
   }
-  for (const o of saved.plan) if (!nd.some((d) => d.iso === o.iso)) changes.push(o.label + ': entfällt');
+  for (const o of saved.plan) {
+    if (nd.some((d) => d.iso === o.iso)) continue;
+    if (range && (o.iso < range[0] || o.iso > range[1])) nd.push({ ...o, stops: o.stops.slice() });
+    else changes.push(o.label + ': entfällt');
+  }
+  nd.sort((a, b) => a.iso.localeCompare(b.iso));
   return changes;
 }
 

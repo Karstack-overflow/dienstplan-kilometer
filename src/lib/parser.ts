@@ -1,5 +1,8 @@
-// Erkennt Tage, Einsatzorte und Dienstzeiten in den Textzeilen eines Dienstplans.
-import type { PlanDay, Shift } from './types';
+// Erkennt Tage und Einsatzorte in den Textzeilen eines Dienstplans.
+import { sameAddress } from './address';
+import { modernize } from './oldplan';
+import { isLong, shiftFrom, shiftFromJobs } from './shift';
+import type { PlanDay } from './types';
 
 const WEEKDAYS: Record<string, string> = {
   mo: 'Mo', montag: 'Mo', di: 'Di', dienstag: 'Di', mi: 'Mi', mittwoch: 'Mi', do: 'Do', donnerstag: 'Do',
@@ -10,7 +13,10 @@ const WEEKDAYS: Record<string, string> = {
 const DAY = /^(Mo|Di|Mi|Do|Fr|Sa|So|Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonnabend|Sonntag)\.?,?\s+(\d\d)\.(\d\d)\.(\d{4}|\d\d)(?!\d)/;
 
 // Straßennamen mit typischer Endung, z. B. „Hauptstraße 12“, „Berliner Str. 5 a“, „Lindenweg 7“.
-const STREET = /(?:[A-ZÄÖÜ][\wäöüß-]*\s(?:Str\.|Straße)|[\wäöüÄÖÜß-]*(?:[Ss]tr\.|[Ss]traße|[Ss]trasse|weg|platz|allee|gasse|ring|damm))\s*\d+\s?[a-zA-Z]?\b/;
+const STREET_NAME = /(?:[A-ZÄÖÜ][\wäöüß-]*\s(?:Str\.|Straße|Weg|Platz|Allee|Gasse|Ring|Damm)|[\wäöüÄÖÜß-]*(?:[Ss]tr\.|[Ss]traße|[Ss]trasse|weg|platz|allee|gasse|ring|damm))/;
+const STREET = new RegExp(STREET_NAME.source + '\\s*\\d+\\s?[a-zA-Z]?\\b');
+const STREET_END = new RegExp(STREET_NAME.source + '$');
+const HOUSE_NUMBER = /^\d{1,4}\s?[a-zA-Z]?$/;
 
 // PLZ und Ort am Zeilenende, z. B. „12345 Berlin“ oder „79098 Freiburg im Breisgau“.
 const PLZ = /(?:^|[\s,])(\d{5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\-/ ()]*?)\s*$/;
@@ -25,9 +31,6 @@ const GEN = new RegExp(`((?:${PREFIX}\\s)?${WORD}(?:\\s${LINK}\\s${WORD})*\\s*\\
 const TRAILER = /(?:\s+(?:\+?\d[\d/ -]{5,}|\d\d:\d\d(?:\s*-\s*\d\d:\d\d)?))+\s*$/;
 const TIMES = /\d\d:\d\d(-\d\d:\d\d)?/g;
 const PHONE = /\b0\d{2,5}[/ ]?\d{4,}\b/g;
-const RANGE = /(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)\s*(?:-|–|bis)\s*([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g;
-const CLOCK = /(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g;
-const DURATION = /(?<![\d:.])(\d{1,2}):([0-5]\d)(?![\d:])/g;
 // Eine Zeile, die nur aus einer Straße besteht, z. B. „Lerchenwiese 2“.
 const STREET_LINE = new RegExp(`^\\s*(?:(?:${STREET.source})|(?:${PREFIX}\\s)?${WORD}(?:\\s${LINK}\\s${WORD})*\\s*\\d+\\s?[a-zA-Z]?)\\s*$`);
 
@@ -55,13 +58,19 @@ function addressFrom(line: string, prev?: string, next?: string, next2?: string)
   const l = clean(line);
   const m = l.match(PLZ);
   if (!m || m.index === undefined) return null;
-  const before = l.slice(0, m.index);
+  // Ohne Uhrzeiten, sonst wird aus „Musterstraße 02:00“ die Hausnummer 02.
+  const before = l.slice(0, m.index).replace(TIMES, ' ').trimEnd();
   const s = before.match(STREET);
   let st = s ? s[0].trim() : '';
   if (!st) {
-    const rest = before.replace(TIMES, ' ').replace(PHONE, ' ').replace(/[\s,;]+$/, '').replace(/\s+/g, ' ').trim();
+    const rest = before.replace(PHONE, ' ').replace(/[\s,;]+$/, '').replace(/\s+/g, ' ').trim();
     const g = rest.match(GEN);
     if (g) st = g[1].trim();
+  }
+  if (!st) {
+    // Straße ohne Hausnummer: Sie kann in die nächste Zeile gerutscht sein.
+    const name = before.match(STREET_END)?.[0].trim();
+    if (name) st = next && HOUSE_NUMBER.test(next) ? name + ' ' + next : name;
   }
   if (!st && prev && !PLZ.test(clean(prev)) && !DAY.test(prev)) {
     const q = prev.match(STREET);
@@ -70,70 +79,6 @@ function addressFrom(line: string, prev?: string, next?: string, next2?: string)
   // Straße in der Zeile danach – aber nicht, wenn sie schon zur nächsten PLZ-Zeile gehört.
   if (!st && next && STREET_LINE.test(next) && !(next2 && PLZ.test(clean(next2)))) st = next.trim();
   return (st ? st + ', ' : '') + m[1] + ' ' + m[2].trim();
-}
-
-/**
- * Ermittelt die Dienstzeit aus allen Uhrzeiten eines Tages.
- * Alle Zeiten und Zeitspannen werden auf eine 24-Stunden-Uhr gelegt. Die längste Lücke dazwischen
- * ist die dienstfreie Zeit, der Rest ist der Dienst. So klappt es unabhängig von der Reihenfolge
- * und auch bei Diensten über Mitternacht.
- */
-export function shiftFrom(lines: string[], durations = false): Shift | null {
-  const covered = new Array<boolean>(1440).fill(false);
-  const mark = (a: number, b: number) => {
-    for (let m = a; ; m = (m + 1) % 1440) {
-      covered[m] = true;
-      if (m === b) break;
-    }
-  };
-  let count = 0;
-  let lastStart: number | null = null;
-  for (const line of lines) {
-    const rest = line.replace(RANGE, (_, h1, m1, h2, m2) => {
-      mark(Number(h1) * 60 + Number(m1), Number(h2) * 60 + Number(m2));
-      count += 2;
-      return ' ';
-    });
-    // Mit Spalte „Dauer“: Die Zeit in der Adresszeile und eine Zeile nur mit Zeit sind Dauern
-    // und gehören zur letzten Uhrzeit davor (Ankunft bzw. Beginn der Pause).
-    const plz = durations ? clean(rest).match(PLZ) : null;
-    if (durations && (plz || /^\s*\d{1,2}:\d\d\s*$/.test(rest))) {
-      // Vor der Straße kann noch eine Uhrzeit stehen, die Dauer ist die letzte Zeit vor der PLZ.
-      const d = [...(plz ? clean(rest).slice(0, plz.index) : rest).matchAll(DURATION)].at(-1);
-      if (d && lastStart !== null) {
-        const len = Number(d[1]) * 60 + Number(d[2]);
-        if (len > 0 && len < 1440) {
-          mark(lastStart, (lastStart + len) % 1440);
-          count++;
-        }
-        lastStart = null;
-      }
-      continue;
-    }
-    for (const m of rest.matchAll(CLOCK)) {
-      const v = Number(m[1]) * 60 + Number(m[2]);
-      mark(v, v);
-      lastStart = v;
-      count++;
-    }
-  }
-  if (count < 2) return null;
-  // Längste zusammenhängende Lücke auf der Uhr suchen (über Mitternacht hinweg).
-  let best = 0, bestEnd = -1, run = 0;
-  for (let i = 0; i < 2880; i++) {
-    if (covered[i % 1440]) run = 0;
-    else if (++run > best) {
-      best = Math.min(run, 1440);
-      bestEnd = i % 1440;
-    }
-  }
-  if (best === 0 || best >= 1440) return null;
-  const start = (bestEnd + 1) % 1440;
-  const end = (bestEnd - best + 1440) % 1440;
-  const minutes = (end - start + 1440) % 1440;
-  if (minutes === 0) return null;
-  const hm = (v: number) => String(Math.floor(v / 60)).padStart(2, '0') + ':' + String(v % 60).padStart(2, '0');
-  return { start: hm(start), end: hm(end), minutes };
 }
 
 /** true, wenn der Kopf des Dienstplans eine Spalte „Dauer“ hat. */
@@ -147,6 +92,7 @@ const CUSTOMER = /^\d{1,2}\s+\d{5,}\s+(.+?)\s+\d\d:\d\d(?!\d)/;
 
 /** Adressen mit dem Kundennamen aus der Zeile darüber. Ein Eintrag je Auftrag. */
 export function customers(lines: string[]): { addr: string; name: string }[] {
+  lines = modernize(lines);
   if (!hasDurationColumn(lines)) return [];
   return lines.flatMap((line, i) => {
     const name = lines[i - 1]?.match(CUSTOMER)?.[1];
@@ -158,6 +104,7 @@ export function customers(lines: string[]): { addr: string; name: string }[] {
 }
 
 export function parse(lines: string[]): PlanDay[] {
+  lines = modernize(lines);
   const durations = hasDurationColumn(lines);
   const out: PlanDay[] = [];
   const dayLines: string[][] = [];
@@ -180,11 +127,11 @@ export function parse(lines: string[]): PlanDay[] {
     if (!cur) return;
     dayLines[out.indexOf(cur)].push(line);
     const addr = addressFrom(line, i > 0 ? lines[i - 1] : undefined, lines[i + 1], lines[i + 2]);
-    if (addr && cur.stops[cur.stops.length - 1] !== addr) cur.stops.push(addr);
+    if (addr && !(cur.stops.length && sameAddress(cur.stops[cur.stops.length - 1], addr))) cur.stops.push(addr);
   });
   out.forEach((d, i) => {
-    d.shift = shiftFrom(dayLines[i], durations);
-    d.gt8 = !!d.shift && d.shift.minutes > 8 * 60;
+    d.shift = (durations ? shiftFromJobs : shiftFrom)(dayLines[i]);
+    d.gt8 = isLong(d.shift);
   });
   return out;
 }
