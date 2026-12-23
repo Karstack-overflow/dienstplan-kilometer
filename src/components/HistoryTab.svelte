@@ -85,10 +85,10 @@
     {#if trips.groups.length}
       <div class="tw">
         <table>
-          <thead><tr><th>Dienstsitz</th><th class="num">Hinfahrten</th><th class="num">Entfernung einfach</th></tr></thead>
+          <thead><tr><th>Dienstsitz</th><th class="num">Fahrten</th><th class="num">km einfach</th></tr></thead>
           <tbody>
             {#each trips.groups as g (g.from + g.to)}
-              <tr><td>{placeShort(g.to)}<span class="note from">von {placeShort(g.from)}</span></td><td class="num">{g.dates.length}</td><td class="num">{fmtKm(g.km)} km</td></tr>
+              <tr><td>{placeShort(g.to)}<span class="note from">von {placeShort(g.from)}</span></td><td class="num">{g.dates.length}</td><td class="num">{fmtKm(g.km)}</td></tr>
             {/each}
             {#if trips.groups.length > 1}<tr class="tot"><td>Summe</td><td class="num">{tripCount}</td><td></td></tr>{/if}
           </tbody>
