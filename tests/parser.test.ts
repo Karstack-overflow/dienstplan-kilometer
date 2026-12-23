@@ -1,6 +1,7 @@
 // Alle Namen und Adressen in diesen Tests sind erfunden.
 import { describe, expect, test } from 'vitest';
-import { hasStreet, parse, shiftFrom } from '../src/lib/parser';
+import { customers, hasStreet, parse, printedAt } from '../src/lib/parser';
+import { shiftFrom } from '../src/lib/shift';
 
 const stopsOf = (...lines: string[]) => parse(['Mo 07.12.2026 Frühdienst', ...lines])[0].stops;
 
@@ -129,9 +130,9 @@ describe('Tourenplan mit Spalte „Dauer“', () => {
 
   test('Dauer und Pausendauer sind keine Uhrzeiten', () => {
     expect(days.map((d) => d.shift)).toEqual([
-      { start: '08:00', end: '16:05', minutes: 485 },
+      { start: '08:00', end: '16:35', minutes: 515 },
       { start: '08:00', end: '16:00', minutes: 480 },
-      { start: '08:00', end: '16:30', minutes: 510 },
+      { start: '08:00', end: '17:00', minutes: 540 },
       { start: '08:00', end: '14:00', minutes: 360 },
     ]);
     expect(days.map((d) => d.gt8)).toEqual([true, false, true, false]);
@@ -153,10 +154,72 @@ describe('Tourenplan mit Spalte „Dauer“', () => {
     expect(d.shift).toEqual({ start: '08:00', end: '12:30', minutes: 270 });
     expect(d.stops).toEqual(['Musterstr. 15, 12345 Musterstadt', 'Musterstraße 15, 12345 Musterstadt (Tal)']);
   });
+  test('Eine Pause im Auftrag verlängert ihn, Öffnungszeiten und Vermerke zählen nicht', () => {
+    const [work, short, off] = parse([
+      ...plan.slice(0, 4),
+      'Mo 07.12.2026', '0 24h-Bereitschaft 00:01', '23:58', '1 1111111 Station Beispiel 08:30-17:00 08:30 01234/111111',
+      '22222 spät Musterstr. 15 08:00 12345 Musterstadt', '0 Pause 12:30', '00:30', '0 Termin 18:00', '01:00',
+      'Di 08.12.2026', '1 1111112 Station Beispiel 07:30-16:00 07:30', '22222 Musterstr. 15 01:20 12345 Musterstadt',
+      'Dienstplan 50.Wo. für Erika Muster (12345) 01.12.2026 17:58', 'Hinweis: Beginn erst 09:00 Uhr!',
+      'Mi 09.12.2026', '0 Urlaub 00:01', '23:58',
+    ]);
+    expect(work).toMatchObject({ shift: { start: '08:30', end: '17:00', minutes: 510 }, gt8: true });
+    expect(short.shift).toEqual({ start: '07:30', end: '08:50', minutes: 80 });
+    expect(off).toMatchObject({ shift: null, gt8: false, stops: [] });
+  });
+  test('Straßen mit eigenem Wort am Ende und verrutschte Hausnummer', () => {
+    const [d] = parse([
+      ...plan.slice(0, 5),
+      '1 1111111 Firma Beispiel 08:00', '22222-Mi. Neustädter Weg 2 01:00 12345 Musterstadt',
+      '2 1111112 Firma Beispiel 09:00', '22223 Parkpl. Freibad, Industriestr. 01:00 23456 Neudorf', '36',
+      '3 1111113 Besprechung 10:00', 'Musterstädter Straße 02:00 12345 Musterstadt',
+    ]);
+    expect(d.stops).toEqual(['Neustädter Weg 2, 12345 Musterstadt', 'Industriestr. 36, 23456 Neudorf', 'Musterstädter Straße, 12345 Musterstadt']);
+  });
   test('ohne Spalte „Dauer“ bleiben Zeiten Uhrzeiten', () => {
     expect(shiftFrom(['08:00 A', '44444 Gartenstraße 16 09:30 23456 Beispielhausen'])).toEqual({ start: '08:00', end: '09:30', minutes: 90 });
   });
   test('Straße in der nächsten Zeile gehört nicht zur folgenden PLZ-Zeile', () => {
     expect(stopsOf('Termin 12345 Berlin', 'Lindenweg 7', '12345 Berlin')).toEqual(['12345 Berlin', 'Lindenweg 7, 12345 Berlin']);
+  });
+});
+
+// Älteres Layout: Der Zeitraum steht nur im Kopf, Ankunft und Dauer in einer Zeile. Alle Daten erfunden.
+describe('Tourenplan ohne Datum an den Tagen', () => {
+  const old = [
+    'Dienstplan 28.12.2026 - 02.01.2027 53.Wo Erika Muster 18.12.2026 13:19:16',
+    'Tag Auftrags-ID Name Ankunft Telefon',
+    'Kunden-ID Straße PLZ Ort',
+    'Mo 1111111 Firma Beispiel 07:30 01:15 01234/111111',
+    '22222 Musterstr. 15 12345 Musterstadt',
+    '1111112 Muster GmbH & Co. KG 09:00 07:30 01234-7007-377',
+    '33333-Mo. Gartenstr. 6 23456 Neudorf',
+    'mit Messgerät, ab 12:10 Uhr',
+    'Di nichtverfügbar',
+    'Mi 1111113 Station Beispiel 08:00 08:00 07:30',
+    '44444 früh Lerchenwiese 2 34567 Altstadt (Tal)',
+    'Do 1111114 Station Nord 08:00-17:00 08:00 03:30',
+    '44445 Am Markt 3 34567 Altstadt',
+    'Abwesenheit Beginn 13:00 Dauer 04:00',
+    'Fr Bereitschaft',
+    'Sa',
+  ];
+  test('Tage, Adressen und Dienstzeit', () => {
+    expect(parse(old).map((d) => [d.label, d.stops, d.shift?.minutes ?? null, d.gt8])).toEqual([
+      ['Mo 28.12.2026', ['Musterstr. 15, 12345 Musterstadt', 'Gartenstr. 6, 23456 Neudorf'], 570, true],
+      ['Di 29.12.2026', [], null, false],
+      ['Mi 30.12.2026', ['Lerchenwiese 2, 34567 Altstadt (Tal)'], 480, false],
+      ['Do 31.12.2026', ['Am Markt 3, 34567 Altstadt'], 210, false],
+      ['Fr 01.01.2027', [], null, false],
+      ['Sa 02.01.2027', [], null, false],
+    ]);
+  });
+  test('Druckdatum aus dem Kopf', () => {
+    expect(printedAt(old)).toBe('2026-12-18 13:19:16');
+    expect(printedAt(['x', 'Dienstplan 50.Wo. für Erika Muster (12345) 01.12.2026 17:58'])).toBe('2026-12-01 17:58');
+    expect(printedAt(['Mo 07.12.2026'])).toBe('');
+  });
+  test('Kundennamen', () => {
+    expect(customers(old).map((c) => c.name)).toEqual(['Firma Beispiel', 'Muster GmbH & Co. KG', 'Station Beispiel', 'Station Nord']);
   });
 });

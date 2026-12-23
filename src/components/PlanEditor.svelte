@@ -33,7 +33,7 @@
 <section class="card no-print">
   <h2>Erkannte Einsatzorte</h2>
   <p class="note">Prüfe die Adressen und korrigiere sie bei Bedarf. Direkt aufeinanderfolgende gleiche Adressen zählen nur einmal.
-    „&gt; 8 Std“ wird aus den Dienstzeiten vorgeschlagen – bitte kontrollieren.</p>
+    „&gt; 8 Std“ wird beim Berechnen aus Dienstzeit plus Hin- und Rückfahrt vorgeschlagen – bitte kontrollieren. Haken, die du selbst änderst, bleiben.</p>
 
   <datalist id="book">
     {#each app.book as e (e.addr)}<option value={e.addr}>{e.name}</option>{/each}
@@ -74,7 +74,7 @@
     <div class="day" data-day={di}>
       <div class="dh">
         <h3>{d.label}</h3>
-        {#if d.shift}<span class="shift" title="Aus dem Dienstplan erkannt">{d.shift.start}–{d.shift.end} · {fmtMinutes(d.shift.minutes)} Std</span>{/if}
+        {#if d.shift}<span class="shift" title="Aus dem Dienstplan erkannt">{d.shift.start}–{d.shift.end} · {fmtMinutes(d.shift.minutes)} Std{d.away !== undefined && d.away !== d.shift.minutes ? `, mit Fahrt ${fmtMinutes(d.away)}` : ''}</span>{/if}
         <label class="chk"><input type="checkbox" bind:checked={d.gt8} /> &gt; 8 Std</label>
       </div>
       {#if d.gt8 && onlyWorkplace(d.stops, app.settings.workplaces)}<p class="note">Nur Dienstsitz: keine Verpflegungspauschale.</p>{/if}

@@ -68,7 +68,11 @@ export function parseBackup(text: string): Backup {
   if (isObj(data.leg))
     for (const [k, v] of Object.entries(data.leg)) {
       if (typeof v === 'number') leg[k] = { km: v };
-      else if (isObj(v) && typeof v.km === 'number') leg[k] = typeof v.line === 'string' ? { km: v.km, line: v.line } : { km: v.km };
+      else if (isObj(v) && typeof v.km === 'number') {
+        leg[k] = { km: v.km };
+        if (typeof v.min === 'number') leg[k].min = v.min;
+        if (typeof v.line === 'string') leg[k].line = v.line;
+      }
     }
 
   const book = normalizeBook(data.book);
