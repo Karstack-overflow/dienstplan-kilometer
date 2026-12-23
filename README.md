@@ -13,7 +13,7 @@ Die App läuft im Browser, auch offline und als App-Symbol auf dem Handy. Es gib
 - **Adressbuch:** Verschiedene Schreibweisen derselben Adresse („Hauptstr. 2“, „Hauptstraße 2“) werden zusammengefasst und mit OpenStreetMap abgeglichen, die amtliche Schreibweise wird übernommen. Kundennamen kommen aus dem Dienstplan, wenn an der Adresse nur ein Kunde steht. Adressen und Namen lassen sich bearbeiten; neue Pläne nutzen die Korrektur.
 - **„> 8 Std“ automatisch:** Aus den Uhrzeiten im Dienstplan wird die Dienstzeit ermittelt und der Haken vorgeschlagen. Eine Spalte „Dauer“ (Ankunft plus Dauer, Pausen mit eigener Dauerzeile) wird berücksichtigt.
 - **Wohnadresse, Start und Ende pro Woche:** In den Einstellungen reicht die Wohnadresse mit dem Haken „Fahrten enden wieder hier“. Für einzelne Wochen lassen sich Start und Ende über „ändern“ anpassen. Gespeicherte Wochen behalten ihre Adressen, auch nach einem Umzug.
-- **Arbeitsweg:** Ist eine Heimwerkstatt eingetragen, zählt der Weg zwischen Wohnung und Heimwerkstatt in beide Richtungen 0 km. Für Tage nur in der Heimwerkstatt wird keine Verpflegung berechnet.
+- **Dienstsitz:** Ist ein Dienstsitz mit einem oder mehreren Standorten eingetragen, zählt der Weg von und zur Wohnung 0 km. Für Tage nur am Dienstsitz wird keine Verpflegung berechnet, je Standort umstellbar. Eine eigene Tabelle zählt die Hinfahrten von zu Hause je Standort für die Steuererklärung, auch als PDF.
 - **Wochenreport** mit allen Teilstrecken, Kilometergeld, Verpflegung und einer **Karte** der Tagesroute.
 
 **Auswertung**
@@ -69,6 +69,7 @@ npm run build    # fertige App in dist/
 | `src/lib/routing.ts`, `week.ts` | Adresssuche, Streckenberechnung und Wochenreport |
 | `src/lib/rates.ts`, `stats.ts` | Pauschalen mit Zeitraum, Auswertungen pro Tag, Monat und Jahr |
 | `src/lib/reports.ts`, `csv.ts` | PDF-Berichte und CSV-Export |
+| `src/lib/commute.ts` | Fahrten zum Dienstsitz für die Steuer |
 | `src/lib/carcost.ts` | Autokosten pro km |
 | `src/lib/db.ts`, `backup.ts` | Speicherung in IndexedDB, Datensicherung, Übernahme alter Daten |
 | `src/lib/state.svelte.ts` | Zustand der App und Aktionen |

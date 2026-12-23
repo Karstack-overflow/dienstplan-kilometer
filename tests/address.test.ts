@@ -9,7 +9,7 @@ describe('Adressen angleichen', () => {
     const a = 'Berta-Beispiel-Straße 2, 12345 Musterstadt';
     for (const b of ['Berta-Beispiel-Str. 2, 12345 Musterstadt', 'Berta-Beispiel-Strasse 2, 12345 Musterstadt', 'berta beispiel str 2,12345  Musterstadt'])
       expect(sameAddress(a, b)).toBe(true);
-    expect(sameAddress('Darmstädterstr. 9, 12345 Ort', 'Darmstädter Straße 9, 12345 Ort')).toBe(true);
+    expect(sameAddress('Musterstädterstr. 9, 12345 Ort', 'Musterstädter Straße 9, 12345 Ort')).toBe(true);
   });
   test('andere Hausnummer, PLZ oder Straße bleibt getrennt', () => {
     const a = 'Hauptstr. 2, 12345 Musterstadt';
@@ -80,13 +80,13 @@ describe('Adressbuch bearbeiten', () => {
   test('Kundennamen aus dem Dienstplan', () => {
     const lines = [
       'Auftrags - ID Name Ankunft Telefon', 'Kunden - ID Straße Dauer PLZ Ort', 'Mo 07.12.2026',
-      '1 5790001 Autohaus Muster GmbH & Co. KG 08:00 06142/440411', '55001 Hauptstr. 1 01:00 12345 Ort',
+      '1 1000001 Muster GmbH & Co. KG 08:00 01234/567890', '55001 Hauptstr. 1 01:00 12345 Ort',
       '0 Pause 12:30', '00:30',
-      '2 5790002 Muster Nord 08:00-17:00 Sa. 13:00', '55002-früh Neuweg 5 01:00 12345 Ort',
-      '3 5790003 Begutacht.nach §19(2) 15:00', 'Am Markt 3 01:00 12345 Ort',
+      '2 1000002 Muster Nord 08:00-17:00 Sa. 13:00', '55002-früh Neuweg 5 01:00 12345 Ort',
+      '3 1000003 Arbeit nach §1 15:00', 'Am Markt 3 01:00 12345 Ort',
     ];
     expect(customers(lines)).toEqual([
-      { addr: 'Hauptstr. 1, 12345 Ort', name: 'Autohaus Muster GmbH & Co. KG' },
+      { addr: 'Hauptstr. 1, 12345 Ort', name: 'Muster GmbH & Co. KG' },
       { addr: 'Neuweg 5, 12345 Ort', name: 'Muster Nord' },
     ]);
   });
