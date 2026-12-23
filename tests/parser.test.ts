@@ -98,32 +98,32 @@ describe('Dienstzeit und > 8 Std', () => {
 // Pausen mit Dauer in einer eigenen Zeile. Alle Daten erfunden.
 describe('Tourenplan mit Spalte „Dauer“', () => {
   const plan = [
-    'Dienstplan 50.Wo. für Erika Muster (12345) 27.11.2026 12:57',
+    'Dienstplan 50.Wo. für Erika Muster (12345) 01.12.2026 10:00',
     'Tag',
     'Auftrags - ID Name Ankunft Telefon',
     'Kunden - ID Straße Dauer PLZ Ort',
     'Mo 07.12.2026',
-    '1 11111111 Fahrschule Beispiel 08:00 06071/111111',
-    '22222 Musterstr. 15 08:05 64807 Dieburg',
+    '1 11111111 Firma Beispiel 08:00 01234/111111',
+    '22222 Musterstr. 15 08:05 12345 Musterstadt',
     '0 Pause 12:30',
     '00:30',
     'Di 08.12.2026',
-    '1 3333333 Autohaus Muster GmbH 08:00 06142/22222',
-    '44444 Karlstraße 16 00:50 65479 Raunheim',
+    '1 3333333 Muster GmbH 08:00 01234/22222',
+    '44444 Gartenstraße 16 00:50 23456 Beispielhausen',
     '0 Pause 12:30',
     '00:30',
-    '2 3333334 Werkstatt Beispiel 15:00 06142/33333',
-    '44445- Ringstraße 2 01:00 65479 Raunheim',
-    'Nachmittag SA Schließzeit um 13 Uhr',
+    '2 3333334 Werkstatt Beispiel 15:00 01234/33333',
+    '44445- Ringstraße 2 01:00 23456 Beispielhausen',
+    'Nachmittag SA nur bis 13 Uhr',
     'Do 10.12.2026',
-    '1 11111112 Ausbildungszentrum 08:00 06142/44444',
-    '55555 Rhein-Main 08:30 65474 Bischofsheim',
-    'Dörrwiese 2',
+    '1 11111112 Schulungszentrum 08:00 01234/44444',
+    '55555 Nord-Süd 08:30 34567 Neudorf',
+    'Lerchenwiese 2',
     '0 Pause 12:30',
     '00:30',
     'Sa 12.12.2026',
-    '1 6666666 Sportverein 08:00-14:00 Sa. 08:00',
-    '77777 SA Sa. Rüdesheimer Str. 119 06:00 64285 Darmstadt',
+    '1 6666666 Verein Beispiel 08:00-14:00 Sa. 08:00',
+    '77777 SA Sa. Neustädter Str. 119 06:00 45678 Altstadt',
   ];
   const days = parse(plan);
 
@@ -138,14 +138,23 @@ describe('Tourenplan mit Spalte „Dauer“', () => {
   });
   test('Kundennummer vor der Straße und Straße in der Zeile danach', () => {
     expect(days.map((d) => d.stops)).toEqual([
-      ['Musterstr. 15, 64807 Dieburg'],
-      ['Karlstraße 16, 65479 Raunheim', 'Ringstraße 2, 65479 Raunheim'],
-      ['Dörrwiese 2, 65474 Bischofsheim'],
-      ['Rüdesheimer Str. 119, 64285 Darmstadt'],
+      ['Musterstr. 15, 12345 Musterstadt'],
+      ['Gartenstraße 16, 23456 Beispielhausen', 'Ringstraße 2, 23456 Beispielhausen'],
+      ['Lerchenwiese 2, 34567 Neudorf'],
+      ['Neustädter Str. 119, 45678 Altstadt'],
     ]);
   });
+  test('Uhrzeit vor der Straße und Zusatz im Straßennamen', () => {
+    const [d] = parse([
+      ...plan.slice(0, 5),
+      '1 1111111 Kurs Beispiel 08:00', '22222 Mo 08:00 Musterstr. 15 00:50 12345 Musterstadt',
+      '2 1111112 Firma Beispiel 08:50 01234/111111 privat', '22223 Musterstraße (L123) 15 03:40 12345 Musterstadt (Tal)',
+    ]);
+    expect(d.shift).toEqual({ start: '08:00', end: '12:30', minutes: 270 });
+    expect(d.stops).toEqual(['Musterstr. 15, 12345 Musterstadt', 'Musterstraße 15, 12345 Musterstadt (Tal)']);
+  });
   test('ohne Spalte „Dauer“ bleiben Zeiten Uhrzeiten', () => {
-    expect(shiftFrom(['08:00 A', '44444 Karlstraße 16 09:30 65479 Raunheim'])).toEqual({ start: '08:00', end: '09:30', minutes: 90 });
+    expect(shiftFrom(['08:00 A', '44444 Gartenstraße 16 09:30 23456 Beispielhausen'])).toEqual({ start: '08:00', end: '09:30', minutes: 90 });
   });
   test('Straße in der nächsten Zeile gehört nicht zur folgenden PLZ-Zeile', () => {
     expect(stopsOf('Termin 12345 Berlin', 'Lindenweg 7', '12345 Berlin')).toEqual(['12345 Berlin', 'Lindenweg 7, 12345 Berlin']);

@@ -7,7 +7,8 @@ import { mondayKey } from '../src/lib/format';
 import { decodePolyline, leg, type RouteCache } from '../src/lib/routing';
 import { allDays, byMonth, totals } from '../src/lib/stats';
 import { DEFAULT_SETTINGS, normalizeSettings, type History, type Leg } from '../src/lib/types';
-import { calculate, mergeWithSaved } from '../src/lib/week';
+import { commutes } from '../src/lib/commute';
+import { calculate, mergeWithSaved, onlyWorkplace } from '../src/lib/week';
 import * as db from '../src/lib/db';
 
 const S = { ...DEFAULT_SETTINGS, start: 'Home 1, 12345 Berlin', end: 'Home 1, 12345 Berlin' };
@@ -122,22 +123,55 @@ describe('Woche', () => {
     const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async (k) => (asked.push(k), { km: 10, line: '' }), setLeg: async () => {} };
     const H = 'Wohnweg 1, 12345 Ort', W = 'Werkstraße 2, 12345 Ort', K = 'Kundenweg 3, 12345 Ort';
     const day = (iso: string, ...stops: string[]) => ({ iso, label: 'Mo ' + iso, gt8: false, stops });
-    const run = async (...stops: string[]) => (await calculate([day('2026-12-07', ...stops)], H, H, cache, undefined, 'Werkstr. 2, 12345 Ort')).week;
+    const run = async (...stops: string[]) => (await calculate([day('2026-12-07', ...stops)], H, H, cache, undefined, [{ addr: 'Werkstr. 2, 12345 Ort', meal: false }])).week;
     expect((await run(W)).total).toBe(0);
-    expect(asked).toEqual([]);
+    expect(asked).toHaveLength(2);
     expect((await run(W, K)).rows!.filter((r) => r.t === 'leg').map((r) => [r.km, !!r.commute])).toEqual([[0, true], [10, false], [10, false]]);
     expect((await run(K, W)).total).toBe(20);
     expect((await run(K)).total).toBe(20);
   });
-  test('nur Heimwerkstatt: keine Verpflegung', async () => {
+  test('nur Dienstsitz: keine Verpflegung', async () => {
     const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async () => ({ km: 10, line: '' }), setLeg: async () => {} };
     const H = 'Wohnweg 1, 12345 Ort', W = 'Werkstraße 2, 12345 Ort', K = 'Kundenweg 3, 12345 Ort';
     const day = (iso: string, stops: string[], gt8 = true) => ({ iso, label: 'Mo ' + iso, gt8, stops });
-    const { key, week } = await calculate([day('2026-12-07', [W]), day('2026-12-08', [W, K]), day('2026-12-09', [W], false)], H, H, cache, undefined, 'Werkstr. 2, 12345 Ort');
+    const { key, week } = await calculate([day('2026-12-07', [W]), day('2026-12-08', [W, K]), day('2026-12-09', [W], false)], H, H, cache, undefined, [{ addr: 'Werkstr. 2, 12345 Ort', meal: false }]);
     expect(week.days.map((d) => [d.gt8, !!d.noMeal])).toEqual([[true, true], [true, false], [false, false]]);
     const rows = allDays({ [key]: week }, S);
     expect(rows.map((r) => r.meal)).toEqual([0, 14, 0]);
     expect(totals(rows).long).toBe(1);
+  });
+  test('Verpflegung je Standort', () => {
+    const sites = [{ addr: 'A-Weg 1, 12345 Ort', meal: false }, { addr: 'B-Weg 2, 12345 Ort', meal: true }];
+    expect(onlyWorkplace(['A-Weg 1, 12345 Ort'], sites)).toBe(true);
+    expect(onlyWorkplace(['B-Weg 2, 12345 Ort'], sites)).toBe(false);
+    expect(onlyWorkplace(['A-Weg 1, 12345 Ort', 'B-Weg 2, 12345 Ort'], sites)).toBe(false);
+  });
+  test('Hinfahrten zum Dienstsitz für die Steuer', async () => {
+    let online = true;
+    const cache: RouteCache = { getGeo: async () => undefined, setGeo: async () => {}, getLeg: async (k) => { if (!online) throw new Error('offline'); return { km: k.includes('Werkstraße') ? 12 : 7, line: '' }; }, setLeg: async () => {} };
+    const H = 'Wohnweg 1, 12345 Ort', W = 'Werkstraße 2, 12345 Ort', X = 'Zweigweg 4, 12345 Ort', K = 'Kundenweg 3, 12345 Ort';
+    const sites = [{ addr: W, meal: false }, { addr: X, meal: false }];
+    const day = (iso: string, ...stops: string[]) => ({ iso, label: 'Mo ' + iso, gt8: false, stops });
+    const a = await calculate([day('2026-12-07', W), day('2026-12-08', W, K), day('2026-12-09', K, W), day('2026-12-10', X), day('2026-12-11', W, X)], H, H, cache, undefined, sites);
+    expect(a.week.days.map((d) => d.km)).toEqual([0, 19, 19, 0, 12]);
+    const hist: History = { [a.key]: a.week };
+    expect(commutes(hist, '2026', sites)).toEqual({ stale: [], groups: [
+      { from: H, to: W, km: 12, dates: ['2026-12-07', '2026-12-08', '2026-12-11'] },
+      { from: H, to: X, km: 7, dates: ['2026-12-10'] },
+    ] });
+    expect(commutes(hist, '2025', sites).groups).toEqual([]);
+    // Ohne Dienstsitz berechnet, später eingetragen, im Plan mit anderer PLZ: Hinweis statt stiller Lücke.
+    const b = await calculate([day('2026-11-02', 'Werkstr. 2, 12399 Ort')], H, H, cache);
+    expect(commutes({ x: b.week }, '2026', sites)).toEqual({ groups: [], stale: [b.week.label] });
+    // Ohne Verbindung wird die Woche trotzdem berechnet.
+    online = false;
+    const c = await calculate([day('2026-11-09', W)], H, H, cache, undefined, sites);
+    expect(c.week.total).toBe(0);
+    expect(commutes({ x: c.week }, '2026', sites).stale).toHaveLength(1);
+  });
+  test('ein einzelner Dienstsitz aus älteren Einstellungen wird übernommen', () => {
+    expect(normalizeSettings({ workplace: 'W 1' } as never, []).workplaces).toEqual([{ addr: 'W 1', meal: false }]);
+    expect(normalizeSettings({ workplaces: [{ addr: 'A 1', meal: true }, { addr: ' ' }, 3] } as never, []).workplaces).toEqual([{ addr: 'A 1', meal: true }]);
   });
   test('Berechnung mit Cache', async () => {
     const legs = new Map<string, Leg>([['H > A', { km: 5, line: '' }], ['A > H', { km: 6, line: '' }]]);

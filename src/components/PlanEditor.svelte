@@ -77,7 +77,7 @@
         {#if d.shift}<span class="shift" title="Aus dem Dienstplan erkannt">{d.shift.start}–{d.shift.end} · {fmtMinutes(d.shift.minutes)} Std</span>{/if}
         <label class="chk"><input type="checkbox" bind:checked={d.gt8} /> &gt; 8 Std</label>
       </div>
-      {#if d.gt8 && onlyWorkplace(d.stops, app.settings.workplace)}<p class="note">Nur Heimwerkstatt: keine Verpflegungspauschale.</p>{/if}
+      {#if d.gt8 && onlyWorkplace(d.stops, app.settings.workplaces)}<p class="note">Nur Dienstsitz: keine Verpflegungspauschale.</p>{/if}
       {#if !d.stops.length}<p class="note">Keine Adresse an diesem Tag, wird nicht berechnet.</p>{/if}
       {#each d.stops as _, si (si)}
         {const name = $derived(findEntry(book, d.stops[si])?.name)}

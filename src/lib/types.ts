@@ -24,7 +24,7 @@ export interface DayRecord {
   label: string;
   km: number;
   gt8: boolean;
-  /** Über 8 Std, aber nur in der Heimwerkstatt: keine Verpflegungspauschale. */
+  /** Über 8 Std, aber nur am Dienstsitz: keine Verpflegungspauschale. */
   noMeal?: boolean;
 }
 
@@ -41,6 +41,8 @@ export interface ReportRow {
   iso?: string;
   /** Arbeitsweg, zählt 0 km. */
   commute?: boolean;
+  /** Tatsächliche Entfernung des Arbeitswegs, für die Steuererklärung. */
+  commuteKm?: number;
 }
 
 /** Eine gespeicherte Woche. Der Schlüssel ist das Datum des Montags (YYYY-MM-DD). */
@@ -56,6 +58,12 @@ export interface Week {
 
 export type History = Record<string, Week>;
 
+export interface Workplace {
+  addr: string;
+  /** Auch an Tagen nur an diesem Standort gibt es über 8 Std Verpflegungspauschale. */
+  meal: boolean;
+}
+
 export interface Settings {
   /** Wohnadresse: Start jeder Tagesroute. */
   start: string;
@@ -63,8 +71,8 @@ export interface Settings {
   end: string;
   /** Fahrten enden wieder an der Startadresse. */
   roundTrip: boolean;
-  /** Heimwerkstatt (Arbeitsstätte). Der Weg von und zur Wohnung zählt 0 km. */
-  workplace: string;
+  /** Dienstsitze. Der Weg von und zur Wohnung zählt 0 km. */
+  workplaces: Workplace[];
   /** Kilometergeld und Verpflegungspauschale mit Gültigkeitszeitraum. */
   rates: RatePeriod[];
 }
@@ -73,17 +81,19 @@ export const DEFAULT_SETTINGS: Settings = {
   start: '',
   end: '',
   roundTrip: true,
-  workplace: '',
+  workplaces: [],
   rates: [{ ...DEFAULT_RATE }],
 };
 
 /** Bringt gespeicherte Einstellungen (auch ältere ohne roundTrip) in die aktuelle Form. */
-export function normalizeSettings(s: Partial<Settings>, rates: RatePeriod[]): Settings {
+export function normalizeSettings(s: Partial<Settings> & { workplace?: unknown }, rates: RatePeriod[]): Settings {
   const start = typeof s.start === 'string' ? s.start : '';
   const end = typeof s.end === 'string' ? s.end : '';
-  const workplace = typeof s.workplace === 'string' ? s.workplace : '';
+  // Vorher gab es nur einen Dienstsitz (workplace).
+  const list: Partial<Workplace>[] = Array.isArray(s.workplaces) ? s.workplaces : [{ addr: s.workplace as string }];
+  const workplaces = list.filter((w) => typeof w?.addr === 'string' && w.addr.trim()).map((w) => ({ addr: w.addr!, meal: w.meal === true }));
   const roundTrip = typeof s.roundTrip === 'boolean' ? s.roundTrip : !end.trim() || end.trim() === start.trim();
-  return { start, end: roundTrip ? start : end, roundTrip, workplace, rates };
+  return { start, end: roundTrip ? start : end, roundTrip, workplaces, rates };
 }
 
 /** Zwischengespeicherte Strecke: Kilometer und (optional) Linienverlauf für die Karte. */
