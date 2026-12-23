@@ -68,6 +68,11 @@
   .tab { background: none; color: var(--mut); border-radius: 0; border-bottom: 3px solid transparent; padding: 8px 12px; min-height: 40px; }
   .tab.active { color: var(--acc); border-bottom-color: var(--acc); }
   .badge { background: var(--acc-2); color: var(--acc); border-radius: 99px; font-size: .75rem; padding: 0 7px; }
+  @media (max-width: 420px) {
+    nav { gap: 0; justify-content: space-between; }
+    .tab { padding: 8px 5px; font-size: .92rem; }
+    .badge { padding: 0 5px; }
+  }
   main { max-width: 900px; margin: 0 auto; padding: 16px 16px calc(60px + env(safe-area-inset-bottom)); }
   .alert { background: var(--err-bg); border-color: var(--err); color: var(--err); }
   .toast { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }

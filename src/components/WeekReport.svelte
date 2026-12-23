@@ -38,12 +38,12 @@
 
   {#if rows.length}
     <div class="tw">
-      <table>
+      <table class="report">
         <thead><tr><th>Tag</th><th>Von</th><th>Nach</th><th class="num">km</th></tr></thead>
         <tbody>
           {#each rows as r, i (i)}
             {#if r.t === 'leg'}
-              <tr><td>{r.day}</td><td>{r.from}</td><td>{r.to}</td><td class="num">{fmtKm(r.km)}</td></tr>
+              <tr class="leg"><td class="day">{r.day}</td><td>{r.from}</td><td>{r.to}</td><td class="num">{fmtKm(r.km)}</td></tr>
             {:else if r.t === 'sub'}
               <tr class="sub">
                 <td colspan="2">{r.from}{r.to ? ' · ' + r.to : ''}</td>
@@ -55,7 +55,7 @@
                 <td class="num">{fmtKm(r.km)}</td>
               </tr>
               {#if mapDay === r.iso}
-                <tr class="no-print"><td colspan="4" class="mapcell"><RouteMap legs={mapLegs} /></td></tr>
+                <tr class="no-print maprow"><td colspan="4" class="mapcell"><RouteMap legs={mapLegs} /></td></tr>
               {/if}
             {:else}
               <tr class="tot"><td>Gesamt</td><td></td><td></td><td class="num">{fmtKm(r.km)} km</td></tr>
@@ -76,4 +76,20 @@
 <style>
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
   .mapcell { padding: 0 0 10px; }
+  /* Handy: Tag in eigener Zeile, darunter Von, Nach und km. */
+  @media screen and (max-width: 600px) {
+    .report, .report tbody, .maprow, .mapcell { display: block; }
+    .report thead { display: none; }
+    .report tr:not(.maprow) { display: grid; align-items: center; border-bottom: 1px solid var(--line); }
+    .report td { border: 0; overflow-wrap: anywhere; }
+    .leg { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+    .leg td:nth-child(3)::before { content: '→ '; color: var(--mut); }
+    .day { grid-column: 1 / -1; font-weight: 600; padding-bottom: 0; }
+    .day:empty { display: none; }
+    .sub { grid-template-columns: minmax(0, 1fr) auto auto; background: #eef3f2; }
+    .report .sub td { background: none; }
+    .tot { grid-template-columns: 1fr auto; border-top: 2px solid var(--ink); }
+    .tot td { border: 0; }
+    .tot td:empty { display: none; }
+  }
 </style>
