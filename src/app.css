@@ -42,7 +42,7 @@ button.danger { background: transparent; color: var(--err); }
 .err { color: var(--err); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .grow { flex: 1 1 auto; }
-.tw { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tw { position: relative; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; font-size: .95rem; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
 th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); font-weight: 600; }

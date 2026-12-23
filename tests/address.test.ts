@@ -80,7 +80,7 @@ describe('Adressbuch bearbeiten', () => {
   test('Kundennamen aus dem Dienstplan', () => {
     const lines = [
       'Auftrags - ID Name Ankunft Telefon', 'Kunden - ID Straße Dauer PLZ Ort', 'Mo 07.12.2026',
-      '1 1000001 Muster GmbH & Co. KG 08:00 01234/440411', '55001 Hauptstr. 1 01:00 12345 Ort',
+      '1 1000001 Muster GmbH & Co. KG 08:00 01234/567890', '55001 Hauptstr. 1 01:00 12345 Ort',
       '0 Pause 12:30', '00:30',
       '2 1000002 Muster Nord 08:00-17:00 Sa. 13:00', '55002-früh Neuweg 5 01:00 12345 Ort',
       '3 1000003 Arbeit nach §1 15:00', 'Am Markt 3 01:00 12345 Ort',

@@ -6,7 +6,7 @@ import { customers, hasStreet, parse } from './parser';
 import { checkAddress } from './routing';
 import { calculate, mergeWithSaved } from './week';
 import { DEFAULT_SETTINGS, type History, type PlanDay, type ReportRow, type Settings } from './types';
-import { canCheck, editEntry, mergeBook, resolve, respell, sameAddress, withName, type BookEntry } from './address';
+import { canCheck, editEntry, mergeBook, resolve, respell, sameAddress, sameSite, withName, type BookEntry } from './address';
 import { mondayKey, plural, shortAddr } from './format';
 import { DEFAULT_CAR, type Car } from './carcost';
 
@@ -121,11 +121,12 @@ async function checkBook(book: BookEntry[], only: (e: BookEntry) => boolean, ste
 
 /** Übernimmt die Schreibweise des Adressbuchs für die Standardadressen. */
 function respellSettings() {
-  const { start, end, workplace } = app.settings;
+  const before = JSON.stringify(app.settings);
+  const { start, end, workplaces } = app.settings;
   app.settings.start = respell(app.book, start);
   app.settings.end = respell(app.book, end);
-  app.settings.workplace = respell(app.book, workplace);
-  if (app.settings.start !== start || app.settings.end !== end || app.settings.workplace !== workplace) saveSettings();
+  app.settings.workplaces = workplaces.map((w) => ({ ...w, addr: respell(app.book, w.addr) }));
+  if (JSON.stringify(app.settings) !== before) saveSettings();
 }
 
 /** Prüft alle offenen und bisher nicht bestätigten Adressen. false: Verbindung fehlte. */
@@ -150,6 +151,19 @@ export async function updateAddress(old: string, addr: string, name: string) {
   if (e && !e.checked) await checkAll(e.addr);
 }
 
+/** Dienstsitze, die im Plan mit abweichender PLZ stehen, auf die Adresse aus den Einstellungen setzen. Gibt einen Hinweis zurück. */
+function alignWorkplaces(days: PlanDay[]): string {
+  let n = 0;
+  for (const d of days)
+    d.stops = d.stops.map((s) => {
+      const w = app.settings.workplaces.find((x) => x.addr.trim() && sameSite(x.addr, s))?.addr;
+      if (!w || sameAddress(w, s)) return s;
+      n++;
+      return w;
+    });
+  return n ? ` Bei ${plural(n, 'Fahrt', 'Fahrten')} zum Dienstsitz stand eine andere PLZ im Plan, sie wurde angepasst.` : '';
+}
+
 /** Liest einen Dienstplan. Mit expectKey muss das PDF zu dieser gespeicherten Woche gehören. */
 export async function loadPdf(file: File, expectKey: string | null = null) {
   app.tab = 'woche';
@@ -168,11 +182,13 @@ export async function loadPdf(file: File, expectKey: string | null = null) {
     app.planNames = customers(lines).map((c) => ({ ...c, auto: true }));
     const known = mergeBook(plain(app.book), nd.flatMap((d) => d.stops).map((addr) => ({ addr })));
     nd.forEach((d) => (d.stops = d.stops.map((s) => resolve(known, s))));
+    const aligned = alignWorkplaces(nd);
     app.days = nd;
     setPlanRoute(app.weeks[key]?.start, app.weeks[key]?.end);
     const n = nd.reduce((a, d) => a + d.stops.length, 0);
     let t = `${plural(n, 'Einsatzort', 'Einsatzorte')} an ${plural(nd.filter((d) => d.stops.length).length, 'Tag', 'Tagen')} erkannt.`;
     const noStreet = nd.reduce((a, d) => a + d.stops.filter((x) => !hasStreet(x)).length, 0);
+    t += aligned;
     if (noStreet) t += ` Bei ${plural(noStreet, 'Einsatzort', 'Einsatzorten')} fehlt die Straße – bitte prüfen (rot markiert).`;
     const long = nd.filter((d) => d.gt8).length;
     if (long && !changes) t += ` ${plural(long, 'Tag', 'Tage')} über 8 Stunden anhand der Dienstzeiten vorgemerkt.`;
@@ -197,11 +213,12 @@ export function openWeek(key: string) {
   const w = app.weeks[key];
   if (!w?.plan) return;
   app.days = w.plan.map((d) => ({ ...d, stops: d.stops.slice(), orig: (d.orig ?? []).slice() }));
+  const aligned = alignWorkplaces(app.days);
   app.planNames = [];
   setPlanRoute(w.start, w.end);
   app.reportKey = null;
   app.tab = 'woche';
-  say(`Woche ${w.label} geöffnet. Änderungen vornehmen und „Kilometer berechnen“ tippen, um sie zu speichern.`);
+  say(`Woche ${w.label} geöffnet. Änderungen vornehmen und „Kilometer berechnen“ tippen, um sie zu speichern.${aligned}`);
 }
 
 export function showReport(key: string) {
@@ -231,7 +248,7 @@ export async function calc() {
     start = respell(book, start);
     end = respell(book, end);
     const days = plain(app.days).map((d) => ({ ...d, stops: d.stops.map((s) => resolve(book, s)) }));
-    const { key, week } = await calculate(days, start, end, db.routeCache, (t) => say(t), resolve(book, app.settings.workplace));
+    const { key, week } = await calculate(days, start, end, db.routeCache, (t) => say(t), app.settings.workplaces.map((w) => ({ ...w, addr: resolve(book, w.addr) })));
     await setBook(book);
     respellSettings();
     app.weeks[key] = week;
@@ -277,8 +294,8 @@ export async function importBackup(text: string, confirm: (weeks: number, replac
     app.settings.start = b.settings.start;
     app.settings.end = b.settings.end;
     app.settings.roundTrip = b.settings.roundTrip;
-    app.settings.workplace ||= b.settings.workplace;
   }
+  if (!app.settings.workplaces.some((w) => w.addr.trim())) app.settings.workplaces = b.settings.workplaces;
   // Autokosten nur übernehmen, solange hier noch nichts eingetragen ist.
   const carUnset = JSON.stringify(plain(app.car)) === JSON.stringify(DEFAULT_CAR);
   if (b.car && carUnset) app.car = b.car;

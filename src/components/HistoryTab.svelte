@@ -2,6 +2,7 @@
   import { app, placeFull, placeShort, openWeek, removeWeek, showReport, loadPdf } from '../lib/state.svelte';
   import { allDays, byMonth, totals, years } from '../lib/stats';
   import { fmtEur, fmtKm, longDaysLabel, monthName, plural } from '../lib/format';
+  import { commutes } from '../lib/commute';
   import { toCsv } from '../lib/csv';
   import { shareFile } from '../lib/share';
   import Chart from './Chart.svelte';
@@ -33,6 +34,9 @@
   const reports = () => import('../lib/reports');
   const exportMonth = () => run(async () => shareFile((await reports()).monthPdf(month, months[month].rows, settings(), placeShort), `Monatsreport-km-${month}.pdf`, 'application/pdf'));
   const exportYear = () => run(async () => shareFile((await reports()).yearPdf(year, yearRows, settings()), `Jahresuebersicht-km-${year}.pdf`, 'application/pdf'));
+  const trips = $derived(commutes(app.weeks, year, app.settings.workplaces));
+  const tripCount = $derived(trips.groups.reduce((a, g) => a + g.dates.length, 0));
+  const exportTrips = () => run(async () => shareFile((await reports()).commutePdf(year, $state.snapshot(trips.groups), placeShort), `Fahrten-Dienstsitz-${year}.pdf`, 'application/pdf'));
   const exportCsv = () => run(() => shareFile(new Blob([toCsv(yearRows, placeFull)], { type: 'text/csv' }), `Fahrten-${year}.csv`, 'text/csv'));
 
   function askDelete(key: string) {
@@ -76,6 +80,33 @@
     </div>
   </section>
 
+  <section class="card" id="trips">
+    <h2>Fahrten zum Dienstsitz {year}</h2>
+    {#if trips.groups.length}
+      <div class="tw">
+        <table>
+          <thead><tr><th>Dienstsitz</th><th class="num">Fahrten</th><th class="num">km einfach</th></tr></thead>
+          <tbody>
+            {#each trips.groups as g (g.from + g.to)}
+              <tr><td>{placeShort(g.to)}<span class="note from">von {placeShort(g.from)}</span></td><td class="num">{g.dates.length}</td><td class="num">{fmtKm(g.km)}</td></tr>
+            {/each}
+            {#if trips.groups.length > 1}<tr class="tot"><td>Summe</td><td class="num">{tripCount}</td><td></td></tr>{/if}
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Gezählt sind Tage, an denen die erste Fahrt von zu Hause zum Dienstsitz ging. Das ist für die Steuererklärung gedacht und
+        nicht im Kilometergeld enthalten. Fahrten vom Kunden zum Dienstsitz zählen als Reisekosten.</p>
+      <div class="row" style="margin-top:8px"><button class="sec" onclick={exportTrips}>Fahrten zum Dienstsitz {year} (PDF)</button></div>
+    {:else if !app.settings.workplaces.some((w) => w.addr.trim())}
+      <p class="note">Trage unter „Einstellungen“ deinen Dienstsitz ein, dann werden die Fahrten von zu Hause dorthin für die Steuer gezählt.</p>
+    {:else if !trips.stale.length}
+      <p class="note">In diesem Jahr ging noch keine erste Fahrt des Tages zum Dienstsitz.</p>
+    {/if}
+    {#if trips.stale.length}
+      <p class="note err">Noch nicht mitgezählt, bitte öffnen und neu berechnen: {trips.stale.join('; ')}.</p>
+    {/if}
+  </section>
+
   <section class="card">
     <h2>Berichte und Export</h2>
     <div class="row">
@@ -116,6 +147,7 @@
 {/if}
 
 <style>
+  .from { display: block; margin: 0; }
   .head { margin-bottom: 4px; }
   .head h2 { margin: 0; }
   .wk { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }

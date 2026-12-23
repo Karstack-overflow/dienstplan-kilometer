@@ -144,6 +144,15 @@ describe('Tourenplan mit Spalte „Dauer“', () => {
       ['Neustädter Str. 119, 45678 Altstadt'],
     ]);
   });
+  test('Uhrzeit vor der Straße und Zusatz im Straßennamen', () => {
+    const [d] = parse([
+      ...plan.slice(0, 5),
+      '1 1111111 Kurs Beispiel 08:00', '22222 Mo 08:00 Musterstr. 15 00:50 12345 Musterstadt',
+      '2 1111112 Firma Beispiel 08:50 01234/111111 privat', '22223 Musterstraße (L123) 15 03:40 12345 Musterstadt (Tal)',
+    ]);
+    expect(d.shift).toEqual({ start: '08:00', end: '12:30', minutes: 270 });
+    expect(d.stops).toEqual(['Musterstr. 15, 12345 Musterstadt', 'Musterstraße 15, 12345 Musterstadt (Tal)']);
+  });
   test('ohne Spalte „Dauer“ bleiben Zeiten Uhrzeiten', () => {
     expect(shiftFrom(['08:00 A', '44444 Gartenstraße 16 09:30 23456 Beispielhausen'])).toEqual({ start: '08:00', end: '09:30', minutes: 90 });
   });
