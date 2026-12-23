@@ -109,7 +109,7 @@
       <p class="note err">Das ist auch deine Wohnadresse. Trage oben deine Wohnung ein, sonst wird kein Arbeitsweg erkannt.</p>
     {/if}
   {/each}
-  <button class="sec" onclick={() => app.settings.workplaces.push({ addr: '', meal: false })}>+ {app.settings.workplaces.length ? 'Weiterer Standort' : 'Dienstsitz eintragen'}</button>
+  <button class="sec" style="margin-top:10px" onclick={() => app.settings.workplaces.push({ addr: '', meal: false })}>+ {app.settings.workplaces.length ? 'Weiterer Standort' : 'Dienstsitz eintragen'}</button>
   <p class="note">Gespeicherte Wochen ändern sich erst, wenn du sie neu berechnest.</p>
 </section>
 
