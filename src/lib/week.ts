@@ -2,7 +2,7 @@
 import { addressKey, sameAddress } from './address';
 import { mondayKey, shortAddr } from './format';
 import { leg, type RouteCache } from './routing';
-import type { DayRecord, PlanDay, ReportRow, Week } from './types';
+import type { DayRecord, PlanDay, ReportRow, Week, Workplace } from './types';
 
 /**
  * Gleicht einen neu eingelesenen Plan mit der gespeicherten Woche ab.
@@ -37,18 +37,20 @@ function dayRoute(d: PlanDay, start: string, end: string): string[] {
   return [start, ...stops, end];
 }
 
-/** Weg zwischen Wohnung (Start oder Ende) und Arbeitsstätte, in beide Richtungen. */
-export function isCommute(a: string, b: string, start: string, end: string, workplace: string): boolean {
-  if (!workplace.trim() || sameAddress(a, b)) return false;
+const isWorkplace = (x: string, workplaces: Workplace[]) => workplaces.some((w) => w.addr.trim() && sameAddress(x, w.addr));
+
+/** Weg zwischen Wohnung (Start oder Ende) und einem Dienstsitz, in beide Richtungen. */
+export function isCommute(a: string, b: string, start: string, end: string, workplaces: Workplace[]): boolean {
+  if (sameAddress(a, b)) return false;
   const home = (x: string) => sameAddress(x, start) || sameAddress(x, end);
-  const work = (x: string) => sameAddress(x, workplace);
+  const work = (x: string) => isWorkplace(x, workplaces);
   return (home(a) && work(b)) || (work(a) && home(b));
 }
 
-/** Tag, an dem nur die Heimwerkstatt angefahren wird. */
-export function onlyWorkplace(stops: string[], workplace: string): boolean {
+/** Tag, an dem nur Dienstsitze ohne Verpflegungspauschale angefahren werden. */
+export function onlyWorkplace(stops: string[], workplaces: Workplace[]): boolean {
   const s = stops.filter((x) => x.trim());
-  return !!workplace.trim() && s.length > 0 && s.every((x) => sameAddress(x, workplace));
+  return s.length > 0 && s.every((x) => isWorkplace(x, workplaces.filter((w) => !w.meal)));
 }
 
 export interface CalcResult {
@@ -62,7 +64,7 @@ export async function calculate(
   end: string,
   cache: RouteCache,
   progress: (text: string) => void = () => {},
-  workplace = '',
+  workplaces: Workplace[] = [],
 ): Promise<CalcResult> {
   const act = days.filter((d) => d.stops.some((s) => s.trim()));
   if (!act.length) throw new Error('Keine Adressen zum Berechnen vorhanden.');
@@ -74,13 +76,17 @@ export async function calculate(
     let sum = 0;
     for (let i = 0; i < route.length - 1; i++) {
       progress(`Berechne ${d.label}: Strecke ${i + 1} von ${route.length - 1} …`);
-      const commute = isCommute(route[i], route[i + 1], start, end, workplace);
-      const km = commute ? 0 : (await leg(route[i], route[i + 1], cache, true)).km;
+      const commute = isCommute(route[i], route[i + 1], start, end, workplaces);
+      let km = 0;
+      let commuteKm: number | undefined;
+      if (!commute) km = (await leg(route[i], route[i + 1], cache, true)).km;
+      // Die Entfernung zum Dienstsitz ist nur für die Steuer. Fehlt sie, soll die Woche trotzdem fertig werden.
+      else commuteKm = await leg(route[i], route[i + 1], cache, true).then((l) => l.km, () => undefined);
       sum += km;
-      rows.push({ t: 'leg', day: i ? '' : d.label, from: shortAddr(route[i]), to: shortAddr(route[i + 1]), km, a: route[i], b: route[i + 1], iso: d.iso, ...(commute ? { commute } : {}) });
+      rows.push({ t: 'leg', day: i ? '' : d.label, from: shortAddr(route[i]), to: shortAddr(route[i + 1]), km, a: route[i], b: route[i + 1], iso: d.iso, ...(commute ? { commute, commuteKm } : {}) });
     }
-    const noMeal = !!d.gt8 && onlyWorkplace(d.stops, workplace);
-    rows.push({ t: 'sub', day: '', from: 'Summe ' + d.label, to: d.gt8 ? '> 8 Std' + (noMeal ? ', Heimwerkstatt: keine Verpflegung' : '') : '', km: sum, iso: d.iso });
+    const noMeal = !!d.gt8 && onlyWorkplace(d.stops, workplaces);
+    rows.push({ t: 'sub', day: '', from: 'Summe ' + d.label, to: d.gt8 ? '> 8 Std' + (noMeal ? ', Dienstsitz: keine Verpflegung' : '') : '', km: sum, iso: d.iso });
     total += sum;
     recs.push({ iso: d.iso, label: d.label, km: sum, gt8: !!d.gt8, ...(noMeal ? { noMeal } : {}) });
   }

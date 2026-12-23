@@ -27,7 +27,7 @@ const TIMES = /\d\d:\d\d(-\d\d:\d\d)?/g;
 const PHONE = /\b0\d{2,5}[/ ]?\d{4,}\b/g;
 const RANGE = /(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)\s*(?:-|–|bis)\s*([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g;
 const CLOCK = /(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g;
-const DURATION = /(?<![\d:.])(\d{1,2}):([0-5]\d)(?![\d:])/;
+const DURATION = /(?<![\d:.])(\d{1,2}):([0-5]\d)(?![\d:])/g;
 // Eine Zeile, die nur aus einer Straße besteht, z. B. „Lerchenwiese 2“.
 const STREET_LINE = new RegExp(`^\\s*(?:(?:${STREET.source})|(?:${PREFIX}\\s)?${WORD}(?:\\s${LINK}\\s${WORD})*\\s*\\d+\\s?[a-zA-Z]?)\\s*$`);
 
@@ -36,7 +36,10 @@ export function hasStreet(addr: string): boolean {
   return !/^\s*\d{5}\s/.test(addr || '');
 }
 
-const clean = (line: string) => line.replace(TRAILER, '').replace(/[\s,;]+$/, '');
+// Zusatz zwischen Straße und Hausnummer, z. B. „Musterstraße (L123) 5“.
+const ROAD_NOTE = /\s*\([^)]*\)(?=\s*\d)/g;
+
+const clean = (line: string) => line.replace(TRAILER, '').replace(ROAD_NOTE, '').replace(/[\s,;]+$/, '');
 
 function dayFrom(m: RegExpMatchArray): PlanDay {
   const wd = WEEKDAYS[m[1].toLowerCase()];
@@ -95,7 +98,8 @@ export function shiftFrom(lines: string[], durations = false): Shift | null {
     // und gehören zur letzten Uhrzeit davor (Ankunft bzw. Beginn der Pause).
     const plz = durations ? clean(rest).match(PLZ) : null;
     if (durations && (plz || /^\s*\d{1,2}:\d\d\s*$/.test(rest))) {
-      const d = (plz ? clean(rest).slice(0, plz.index) : rest).match(DURATION);
+      // Vor der Straße kann noch eine Uhrzeit stehen, die Dauer ist die letzte Zeit vor der PLZ.
+      const d = [...(plz ? clean(rest).slice(0, plz.index) : rest).matchAll(DURATION)].at(-1);
       if (d && lastStart !== null) {
         const len = Number(d[1]) * 60 + Number(d[2]);
         if (len > 0 && len < 1440) {
@@ -146,7 +150,7 @@ export function customers(lines: string[]): { addr: string; name: string }[] {
   if (!hasDurationColumn(lines)) return [];
   return lines.flatMap((line, i) => {
     const name = lines[i - 1]?.match(CUSTOMER)?.[1];
-    // „Arbeit nach §1“ ist eine Tätigkeit, kein Name.
+    // Mit einem Paragrafen steht dort eine Tätigkeit, kein Name.
     if (!name || /§/.test(name)) return [];
     const addr = addressFrom(line, lines[i - 1], lines[i + 1], lines[i + 2]);
     return addr && hasStreet(addr) ? [{ addr, name }] : [];

@@ -25,6 +25,11 @@ export function addressKey(a: string): string {
 }
 
 export const sameAddress = (a: string, b: string) => a === b || addressKey(a) === addressKey(b);
+/** Gleiche Straße, Hausnummer und Ort. Die PLZ darf abweichen, denn Dienstpläne nennen sie manchmal falsch. */
+export const sameSite = (a: string, b: string) => {
+  const key = (x: string) => addressKey(x).replace(/,\d{5}/, ',');
+  return key(a) === key(b);
+};
 const sameName = (a: string, b: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 const sorted = (book: BookEntry[]) => book.sort((x, y) => x.addr.localeCompare(y.addr, 'de'));

@@ -2,6 +2,7 @@
 import { jsPDF } from 'jspdf';
 import { autoTable, type UserOptions } from 'jspdf-autotable';
 import { fmtDec2, fmtEurPlain, fmtInt, fmtKm, fmtPerKmPlain, isoToDe, longDaysLabel, monthName, MONTHS_SHORT, shortAddr } from './format';
+import type { CommuteGroup } from './commute';
 import { costRows, perKm, type Car, type CarCost } from './carcost';
 import type { ReportRow, Settings } from './types';
 import { byMonth, totals, type DayRow } from './stats';
@@ -235,5 +236,39 @@ export function carPdf(car: Car, c: CarCost, year: string, source: string): Blob
     lastY(doc) + 8,
   );
   doc.setTextColor(0);
+  return doc.output('blob');
+}
+
+/** Fahrten von zu Hause zum Dienstsitz, mit einzelnen Tagen als Nachweis für die Steuererklärung. */
+export function commutePdf(year: string, groups: CommuteGroup[], label: (addr: string) => string = shortAddr): Blob {
+  const doc = newDoc('Fahrten zum Dienstsitz', year);
+  const count = groups.reduce((a, g) => a + g.dates.length, 0);
+  autoTable(doc, {
+    ...tableBase(34),
+    head: [['Von', 'Dienstsitz', 'Hinfahrten', 'Entfernung einfach']],
+    body: groups.map((g) => [shortAddr(g.from), label(g.to), String(g.dates.length), fmtKm(g.km) + ' km']),
+    foot: [['Summe', '', String(count), '']],
+    columnStyles: { 2: { halign: 'right', cellWidth: 26 }, 3: { halign: 'right', cellWidth: 36 } },
+  });
+  autoTable(doc, {
+    ...tableBase(lastY(doc) + 8),
+    head: [['Datum', 'Dienstsitz', 'Entfernung einfach']],
+    body: groups
+      .flatMap((g) => g.dates.map((d) => ({ d, g })))
+      .sort((a, b) => a.d.localeCompare(b.d))
+      .map(({ d, g }) => [isoToDe(d), label(g.to), fmtKm(g.km) + ' km']),
+    columnStyles: { 0: { cellWidth: 28 }, 2: { halign: 'right', cellWidth: 36 } },
+  });
+  doc.setFontSize(8.5);
+  doc.setTextColor(93, 107, 112);
+  doc.text(
+    doc.splitTextToSize(
+      'Gezählt sind Tage, an denen die erste Fahrt laut Dienstplan von zu Hause zum Dienstsitz ging. Entfernung nach OpenStreetMap-Routing. ' +
+        `Erstellt am ${new Date().toLocaleDateString('de-DE')}.`,
+      180,
+    ),
+    15,
+    Math.min(lastY(doc) + 8, 284),
+  );
   return doc.output('blob');
 }
