@@ -40,7 +40,7 @@ function dayRoute(d: PlanDay, start: string, end: string): string[] {
 const isWorkplace = (x: string, workplaces: Workplace[]) => workplaces.some((w) => w.addr.trim() && sameAddress(x, w.addr));
 
 /** Weg zwischen Wohnung (Start oder Ende) und einem Dienstsitz, in beide Richtungen. */
-export function isCommute(a: string, b: string, start: string, end: string, workplaces: Workplace[]): boolean {
+function isCommute(a: string, b: string, start: string, end: string, workplaces: Workplace[]): boolean {
   if (sameAddress(a, b)) return false;
   const home = (x: string) => sameAddress(x, start) || sameAddress(x, end);
   const work = (x: string) => isWorkplace(x, workplaces);

@@ -32,7 +32,7 @@
     {#if app.book.length}
       <p class="note">Namen kommen aus dem Dienstplan und erscheinen in Plan und Berichten. Änderst du eine Adresse, nutzen neu eingelesene
         Pläne deine Korrektur. Gespeicherte Wochen behalten ihre Kilometer, bis du sie neu berechnest.</p>
-      <div class="row" style="margin:10px 0">
+      <div class="row mt mb">
         <button class="sec" onclick={check} disabled={locked || !open}>Adressen prüfen</button>
         <span class={['note', { err: msg.err }]} role="status">{app.checking || msg.text}</span>
       </div>
@@ -44,7 +44,7 @@
           <input id="bk-name" type="text" placeholder="z. B. Werkstatt" bind:value={edit.name} />
           <label for="bk-addr">Adresse</label>
           <input id="bk-addr" type="text" placeholder="Straße Nr., PLZ Ort" bind:value={edit.addr} />
-          <div class="row" style="margin-top:10px">
+          <div class="row mt">
             <button disabled={locked}>Speichern</button>
             <button type="button" class="ghost" onclick={() => { edit = null; msg = { text: '', err: false }; }}>Abbrechen</button>
           </div>

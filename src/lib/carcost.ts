@@ -94,8 +94,8 @@ export function businessKm(car: Car, rows: DayRow[], year: string, rates: RatePe
   return { km: km * factor, refund: round2(refund * factor), factor, from, to };
 }
 
-export type CostKind = 'fix' | 'var';
-export interface CostItem {
+type CostKind = 'fix' | 'var';
+interface CostItem {
   label: string;
   amount: number;
   kind: CostKind;

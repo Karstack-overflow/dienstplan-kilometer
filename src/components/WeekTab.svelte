@@ -15,7 +15,6 @@
 <section class="card no-print">
   <h2>Dienstplan einlesen</h2>
   <div
-
     class={["drop", { dragging }]}
     role="presentation"
     ondragover={(e) => { e.preventDefault(); dragging = true; }}
